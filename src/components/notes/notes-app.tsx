@@ -5,7 +5,7 @@ import { useContent } from "@/lib/content";
 import { setEntries, useHydrated, useStore, useToday } from "@/lib/store";
 import { dayKey } from "@/lib/schedule";
 import { putImage, saveImage } from "@/lib/notes/assets";
-import { STATUS_LABEL, daysSince, displayTitle, snippet, type NoteView } from "@/lib/notes/model";
+import { STATUS_LABEL, bodyAfterTitle, daysSince, displayTitle, snippet, type NoteView } from "@/lib/notes/model";
 import { extractCards } from "@/lib/notes/cards";
 import { TEMPLATES } from "@/lib/notes/templates";
 import { createNote, dueCount, purgeNote, restoreNote, useNotes } from "@/lib/notes/use-notes";
@@ -374,7 +374,7 @@ function NoteCard({ n, onOpen, onRestore }: { n: NoteView; onOpen: () => void; o
           {n.interview && <span className="text-xs text-java">★</span>}
           <h3 className="truncate font-semibold">{displayTitle(n)}</h3>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-sm text-muted">{snippet(n.body) || "Empty"}</p>
+        {(snippet(bodyAfterTitle(n)) || !n.body.trim()) && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{snippet(bodyAfterTitle(n)) || "Empty"}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
           {[...new Set(refs)].map((r) => (
             <span key={r} className="rounded-md bg-panel-2 px-1.5 py-0.5">

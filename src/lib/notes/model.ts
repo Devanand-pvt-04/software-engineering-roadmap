@@ -154,13 +154,17 @@ export function displayTitle(n: Pick<Note, "title" | "body">): string {
   return line ? line.slice(0, 80) : "Untitled note";
 }
 
+/** The body without the line that names an untitled note, so a list doesn't show it twice. */
+export const bodyAfterTitle = (n: Pick<Note, "title" | "body">) => (n.title.trim() ? n.body : n.body.replace(/^\s*[^\n]*\n?/, ""));
+
 export function snippet(body: string, len = 140): string {
   return stripCode(body)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/^#+\s*/gm, "")
-    .replace(/[*_>|#-]{1,3}/g, " ")
+    .replace(/(\+\+|==|~~)([^\n]+?)\1/g, "$2")
+    .replace(/[*_>|#`-]{1,3}/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, len);

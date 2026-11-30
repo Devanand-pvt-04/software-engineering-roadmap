@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { EditorState, EditorSelection, type Extension } from "@codemirror/state";
-import { EditorView, keymap, placeholder as cmPlaceholder, drawSelection, dropCursor, highlightActiveLine, Decoration, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { EditorView, keymap, placeholder as cmPlaceholder, drawSelection, dropCursor, highlightActiveLine, Decoration, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { RangeSetBuilder } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
@@ -12,6 +12,7 @@ import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, syntaxTree } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { SNIPPETS } from "@/lib/notes/templates";
+import { FORMATS, type FormatId } from "@/lib/notes/shortcuts";
 
 export interface EditorApi {
   /** Inserts text at the cursor. "|" in the text marks where the cursor ends up. `block` puts it on its own line. */
@@ -20,6 +21,8 @@ export interface EditorApi {
   wrap: (before: string, after?: string, fallback?: string) => void;
   /** Adds a prefix to each selected line (toggles it off if all have it). */
   linePrefix: (prefix: string) => void;
+  /** Applies a formatting action from the shortcuts table. */
+  format: (id: FormatId) => void;
   focus: () => void;
   gotoLine: (line: number) => void;
   /** Replaces a whole range of text, e.g. a sketch link. */
@@ -30,6 +33,7 @@ const theme = EditorView.theme({
   "&": { fontSize: "15px", backgroundColor: "transparent", color: "var(--text)", height: "100%" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif", lineHeight: "1.7", overflow: "auto" },
+  ".cm-underline": { textDecoration: "underline", textUnderlineOffset: "3px" },
   ".cm-line.cm-codeline": { fontFamily: "var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "13.5px", backgroundColor: "var(--panel-2)" },
   ".cm-content": { padding: "14px 0 40vh", caretColor: "var(--accent)", maxWidth: "100%" },
   ".cm-line": { padding: "0 16px" },
@@ -104,10 +108,29 @@ const codeLinePlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
+// ++underlined++ text is shown underlined while writing.
+const underlineMatcher = new MatchDecorator({ regexp: /\+\+[^+\n]+\+\+/g, decoration: Decoration.mark({ class: "cm-underline" }) });
+const underlinePlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(v: EditorView) {
+      this.decorations = underlineMatcher.createDeco(v);
+    }
+    update(u: ViewUpdate) {
+      this.decorations = underlineMatcher.updateDeco(u, this.decorations);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
 function wrapCmd(view: EditorView, before: string, after = before, fallback = "text") {
   view.dispatch(
     view.state.changeByRange((r) => {
       const text = view.state.sliceDoc(r.from, r.to);
+      // Already wrapped just outside the selection (e.g. the word inside **bold**): unwrap.
+      if (view.state.sliceDoc(r.from - before.length, r.from) === before && view.state.sliceDoc(r.to, r.to + after.length) === after && r.from >= before.length) {
+        return { changes: [{ from: r.from - before.length, to: r.from, insert: "" }, { from: r.to, to: r.to + after.length, insert: "" }], range: EditorSelection.range(r.from - before.length, r.to - before.length) };
+      }
       if (text.startsWith(before) && text.endsWith(after) && text.length >= before.length + after.length) {
         const inner = text.slice(before.length, text.length - after.length);
         return { changes: { from: r.from, to: r.to, insert: inner }, range: EditorSelection.range(r.from, r.from + inner.length) };
@@ -138,16 +161,108 @@ function insertCmd(view: EditorView, text: string, block = false) {
   view.focus();
 }
 
-function prefixCmd(view: EditorView, prefix: string) {
+// A list or quote marker at the start of a line (after any indent).
+const BLOCK_MARK = /^(\s*)(- \[[ xX]\] |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> ?)/;
+
+function selectedLines(view: EditorView) {
   const { state } = view;
   const lines = new Set<number>();
   for (const r of state.selection.ranges) for (let l = state.doc.lineAt(r.from).number; l <= state.doc.lineAt(r.to).number; l++) lines.add(l);
-  const all = [...lines].map((n) => state.doc.line(n));
-  const has = all.every((l) => l.text.startsWith(prefix));
+  return [...lines].map((n) => state.doc.line(n));
+}
+
+/** Turns the selected lines into a list or quote, switching from another kind, or back to plain text if they already are one. */
+function prefixCmd(view: EditorView, prefix: string) {
+  const all = selectedLines(view);
+  const kind = (t: string) => {
+    const m = BLOCK_MARK.exec(t)?.[2] ?? "";
+    return /^\d/.test(m) ? "1. " : /\[/.test(m) ? "- [ ] " : /^[-*+]/.test(m) ? "- " : m.startsWith(">") ? "> " : "";
+  };
+  const has = all.every((l) => kind(l.text) === prefix);
+  let n = 0;
   view.dispatch({
-    changes: all.map((l) => (has ? { from: l.from, to: l.from + prefix.length, insert: "" } : { from: l.from, insert: prefix })),
+    changes: all.map((l) => {
+      const m = BLOCK_MARK.exec(l.text);
+      const indent = m?.[1] ?? /^\s*/.exec(l.text)![0];
+      const from = l.from + indent.length;
+      const to = m ? l.from + m[0].length : from;
+      if (has) return { from, to, insert: "" };
+      if (!l.text.trim() && all.length > 1) return { from, to };
+      n++;
+      return { from, to, insert: prefix === "1. " ? `${n}. ` : prefix };
+    }),
   });
   view.focus();
+  return true;
+}
+
+/** Sets the selected lines to a heading level (0 = normal text); the same level again turns it off. */
+function headingCmd(view: EditorView, level: number) {
+  const all = selectedLines(view);
+  const cur = (t: string) => /^(#{1,6})\s/.exec(t)?.[1].length ?? 0;
+  const off = level === 0 || all.every((l) => cur(l.text) === level);
+  view.dispatch({
+    changes: all.map((l) => {
+      const m = /^#{1,6}\s+/.exec(l.text);
+      return { from: l.from, to: l.from + (m?.[0].length ?? 0), insert: off ? "" : "#".repeat(level) + " " };
+    }),
+  });
+  view.focus();
+  return true;
+}
+
+function formatCmd(view: EditorView, id: FormatId): boolean {
+  switch (id) {
+    case "bold":
+      return wrapCmd(view, "**");
+    case "italic":
+      return wrapCmd(view, "_");
+    case "underline":
+      return wrapCmd(view, "++");
+    case "strike":
+      return wrapCmd(view, "~~");
+    case "highlight":
+      return wrapCmd(view, "==");
+    case "code":
+      return wrapCmd(view, "`", "`", "code");
+    case "link":
+      return wrapCmd(view, "[", "](https://)", "link");
+    case "wiki":
+      return wrapCmd(view, "[[", "]]", "Note title");
+    case "math":
+      return wrapCmd(view, "$", "$", "O(n \\log n)");
+    case "h1":
+    case "h2":
+    case "h3":
+      return headingCmd(view, Number(id[1]));
+    case "paragraph":
+      return headingCmd(view, 0);
+    case "bullet":
+      return prefixCmd(view, "- ");
+    case "numbered":
+      return prefixCmd(view, "1. ");
+    case "task":
+      return prefixCmd(view, "- [ ] ");
+    case "quote":
+      return prefixCmd(view, "> ");
+    case "codeblock": {
+      const r = view.state.selection.main;
+      if (r.empty) {
+        insertCmd(view, "```java\n|\n```", true);
+        return true;
+      }
+      // Fence whole lines around the selection.
+      const from = view.state.doc.lineAt(r.from).from;
+      const to = view.state.doc.lineAt(r.to).to;
+      const fence = "```\n" + view.state.sliceDoc(from, to) + "\n```";
+      view.dispatch({ changes: { from, to, insert: fence }, selection: { anchor: from + fence.length }, scrollIntoView: true });
+      view.focus();
+      return true;
+    }
+    case "card":
+      insertCmd(view, "Q: |\nA: ", true);
+      return true;
+  }
 }
 
 export function NoteEditor({
@@ -231,16 +346,12 @@ export function NoteEditor({
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(highlight),
       codeLinePlugin,
+      underlinePlugin,
       autocompletion({ override: [complete], icons: false, activateOnTyping: true }),
       cmPlaceholder(placeholder),
       EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on", autocapitalize: "sentences", "aria-label": "Note text" }),
       keymap.of([
-        { key: "Mod-b", run: (v) => wrapCmd(v, "**") },
-        { key: "Mod-i", run: (v) => wrapCmd(v, "_") },
-        { key: "Mod-e", run: (v) => wrapCmd(v, "`", "`", "code") },
-        { key: "Mod-k", run: (v) => wrapCmd(v, "[", "](https://)", "link") },
-        { key: "Mod-Shift-x", run: (v) => wrapCmd(v, "~~") },
-        { key: "Mod-Shift-h", run: (v) => wrapCmd(v, "==") },
+        ...FORMATS.map((f) => ({ key: f.key, run: (v: EditorView) => formatCmd(v, f.id), preventDefault: true })),
         ...closeBracketsKeymap,
         ...completionKeymap,
         ...searchKeymap,
@@ -302,6 +413,7 @@ export function NoteEditor({
       insert: (text, block) => view.current && insertCmd(view.current, text, block),
       wrap: (b, a, f) => view.current && wrapCmd(view.current, b, a ?? b, f),
       linePrefix: (p) => view.current && prefixCmd(view.current, p),
+      format: (id) => view.current && formatCmd(view.current, id),
       focus: () => view.current?.focus(),
       gotoLine: (n) => {
         const v = view.current;
