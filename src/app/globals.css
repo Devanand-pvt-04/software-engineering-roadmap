@@ -20,6 +20,8 @@
   --warn: #b7791f;
   --warn-soft: #fdf3dc;
   --danger: #c92a2a;
+  --code-inline: #c2255c;
+  --code-inline-bg: #fdebf1;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -46,6 +48,8 @@
     --hl-com: #8b949e;
     --hl-fn: #d2a8ff;
     --hl-var: #ffa657;
+    --code-inline: #ff8fb3;
+    --code-inline-bg: #3b1f2b;
   }
 }
 :root[data-theme="dark"] {
@@ -72,6 +76,8 @@
   --hl-com: #8b949e;
   --hl-fn: #d2a8ff;
   --hl-var: #ffa657;
+  --code-inline: #ff8fb3;
+  --code-inline-bg: #3b1f2b;
 }
 
 @theme inline {
@@ -194,4 +200,22 @@ code,
   .nb-editor .cm-editor .cm-gutters {
     display: none !important;
   }
+}
+
+/* Code blocks in the note editor use the same dark "code window" palette as rendered notes (src/lib/notes/prose-css.ts). */
+.nb-editor .cm-line.cm-codeline {
+  --hl-kw: #c792ea;
+  --hl-str: #c3e88d;
+  --hl-num: #f78c6c;
+  --hl-com: #7d879c;
+  --hl-fn: #82aaff;
+  --hl-type: #ffcb6b;
+  --hl-var: #f07178;
+  --hl-meta: #89ddff;
+  --muted: #8a93a8;
+  --text: #e4e7ef;
+  --accent: #89ddff;
+  background: #1e2230;
+  color: #e4e7ef;
+  caret-color: #ffcb6b;
 }
