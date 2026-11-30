@@ -77,12 +77,15 @@ $$`,
   },
   {
     title: "Callouts",
-    text: "Start a quote with [!NOTE], [!TIP], [!WARNING], [!IMPORTANT], [!EXAMPLE], [!SUMMARY] or [!INTERVIEW].",
+    text: "Start a quote with [!NOTE], [!TIP], [!WARNING], [!IMPORTANT], [!EXAMPLE], [!SUMMARY] or [!INTERVIEW]. Add - after the bracket to make it fold shut (tap the title to open it), or + to start open but foldable.",
     src: `> [!INTERVIEW] How I'd explain it
 > A hash map turns a key into an array index with a hash function, so lookups skip the search.
 
 > [!WARNING]
-> Mutable keys break hash maps.`,
+> Mutable keys break hash maps.
+
+> [!TIP]- Hint (tap to open)
+> Try two pointers before reaching for a hash map.`,
   },
   {
     title: "Flashcards",
@@ -151,7 +154,11 @@ export function NotesGuide() {
           ))}
           <li>Ctrl/⌘ F · find and replace in the note</li>
           <li>Ctrl/⌘ Z / Shift Z · undo / redo</li>
-          <li>Tab / Shift Tab · indent list items</li>
+          <li>Tab / Shift Tab · indent list items, or move between table cells</li>
+          <li>Alt/⌥ ↑ / ↓ · move the line or selected lines up or down</li>
+          <li>Ctrl Shift [ / ] (⌘⌥ [ / ] on Mac) · fold / unfold the section under the cursor, or use the arrow beside a heading</li>
+          <li>Select text · a formatting bar appears above it</li>
+          <li>M↓ in the toolbar · show or hide Markdown symbols while writing</li>
           <li>/ at the start of a line · insert menu</li>
           <li>[[ · link a note · # · tag</li>
         </ul>

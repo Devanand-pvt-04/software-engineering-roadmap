@@ -188,3 +188,10 @@ code,
 .nb-editor.nb-compact .cm-editor {
   min-height: 10rem;
 }
+
+/* Touch screens can't hover, so the fold arrows would always show; headings still fold with the keyboard. */
+@media (pointer: coarse) {
+  .nb-editor .cm-editor .cm-gutters {
+    display: none !important;
+  }
+}

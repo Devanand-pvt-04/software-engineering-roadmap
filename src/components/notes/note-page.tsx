@@ -41,6 +41,7 @@ import { ExportMenu } from "./export-menu";
 
 type Mode = "write" | "split" | "read";
 const MODE_KEY = "ztd:nb-mode";
+const LIVE_KEY = "ztd:nb-live";
 
 function Ico({ d, className = "size-[18px]" }: { d: string; className?: string }) {
   return (
@@ -109,7 +110,8 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
     try {
       m = localStorage.getItem(MODE_KEY) as Mode | null;
     } catch {}
-    if (!m) m = window.innerWidth >= 1100 ? "split" : "write";
+    // Live preview shows formatting while writing, so one pane is the default.
+    if (!m) m = "write";
     // A new, empty note always opens ready to type.
     if (m === "read" && !stored?.body.trim()) m = "write";
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -120,6 +122,21 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
     setModeState(m);
     try {
       localStorage.setItem(MODE_KEY, m);
+    } catch {}
+  };
+
+  // Live preview hides Markdown symbols off the current line; some people prefer to see them all.
+  const [live, setLiveState] = useState(true);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (localStorage.getItem(LIVE_KEY) === "0") setLiveState(false);
+    } catch {}
+  }, []);
+  const setLive = (v: boolean) => {
+    setLiveState(v);
+    try {
+      localStorage.setItem(LIVE_KEY, v ? "1" : "0");
     } catch {}
   };
 
@@ -278,6 +295,19 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
         ) : (
           <span className="flex-1 px-2 text-xs text-muted">Reading view. Tick boxes and tap sketches to edit them.</span>
         )}
+        {editorVisible && (
+          <button
+            type="button"
+            title={live ? "Show Markdown symbols" : "Hide Markdown symbols (live preview)"}
+            aria-label="Show Markdown symbols"
+            aria-pressed={!live}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setLive(!live)}
+            className={`grid h-8 shrink-0 place-items-center rounded-md px-1.5 font-mono text-[11px] font-semibold ${live ? "text-muted hover:bg-panel-2 hover:text-fg" : "bg-panel-2 text-fg"}`}
+          >
+            M↓
+          </button>
+        )}
         <div className="flex shrink-0 rounded-lg bg-panel-2 p-0.5 text-xs" role="radiogroup" aria-label="View">
           {(["write", "split", "read"] as Mode[]).map((m) => (
             <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={`rounded-md px-2 py-1 ${mode === m ? "bg-panel font-semibold text-fg shadow-sm" : "text-muted hover:text-fg"} ${m === "split" ? "hidden md:block" : ""}`}>
@@ -315,6 +345,7 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
             tags={allTags}
             onFiles={onFiles}
             autoFocus={!body}
+            live={live}
           />
         </div>
         )}

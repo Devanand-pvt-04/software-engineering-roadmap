@@ -1,18 +1,19 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { EditorState, EditorSelection, type Extension } from "@codemirror/state";
-import { EditorView, keymap, placeholder as cmPlaceholder, drawSelection, dropCursor, highlightActiveLine, Decoration, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { EditorState, EditorSelection, Compartment, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { EditorView, keymap, placeholder as cmPlaceholder, drawSelection, dropCursor, highlightActiveLine, Decoration, ViewPlugin, showTooltip, type DecorationSet, type Tooltip, type ViewUpdate } from "@codemirror/view";
 import { RangeSetBuilder } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, syntaxTree } from "@codemirror/language";
+import { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, syntaxTree, foldGutter, foldKeymap, codeFolding } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { SNIPPETS } from "@/lib/notes/templates";
-import { FORMATS, type FormatId } from "@/lib/notes/shortcuts";
+import { FORMATS, FORMAT, isMac, keyLabel, type FormatId } from "@/lib/notes/shortcuts";
+import { livePreview } from "./live-preview";
 
 export interface EditorApi {
   /** Inserts text at the cursor. "|" in the text marks where the cursor ends up. `block` puts it on its own line. */
@@ -66,7 +67,6 @@ const highlight = HighlightStyle.define([
   { tag: t.monospace, color: "var(--java)" },
   { tag: [t.processingInstruction, t.contentSeparator, t.meta], color: "var(--muted)" },
   { tag: t.quote, color: "var(--muted)", fontStyle: "italic" },
-  { tag: t.list, color: "var(--accent)" },
   { tag: t.keyword, color: "var(--hl-kw, #cf222e)" },
   { tag: [t.string, t.special(t.string), t.regexp], color: "var(--hl-str, #0a3069)" },
   { tag: [t.number, t.bool, t.null, t.atom], color: "var(--hl-num, #0550ae)" },
@@ -103,21 +103,6 @@ const codeLinePlugin = ViewPlugin.fromClass(
     }
     update(u: ViewUpdate) {
       if (u.docChanged || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = codeLines(u.view);
-    }
-  },
-  { decorations: (v) => v.decorations },
-);
-
-// ++underlined++ text is shown underlined while writing.
-const underlineMatcher = new MatchDecorator({ regexp: /\+\+[^+\n]+\+\+/g, decoration: Decoration.mark({ class: "cm-underline" }) });
-const underlinePlugin = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-    constructor(v: EditorView) {
-      this.decorations = underlineMatcher.createDeco(v);
-    }
-    update(u: ViewUpdate) {
-      this.decorations = underlineMatcher.updateDeco(u, this.decorations);
     }
   },
   { decorations: (v) => v.decorations },
@@ -265,6 +250,160 @@ function formatCmd(view: EditorView, id: FormatId): boolean {
   }
 }
 
+// ---- Tables: Tab and Shift+Tab move between cells; Tab in the last cell adds a row.
+const isRow = (t: string) => /^\s*\|/.test(t);
+const isRule = (t: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(t);
+/** [from, to] of each cell's text (trimmed) on a table line, relative to the line start. */
+function cells(t: string): [number, number][] {
+  const pipes: number[] = [];
+  for (let i = 0; i < t.length; i++) if (t[i] === "|" && t[i - 1] !== "\\") pipes.push(i);
+  const out: [number, number][] = [];
+  for (let k = 0; k + 1 < pipes.length; k++) {
+    let a = pipes[k] + 1;
+    let b = pipes[k + 1];
+    while (a < b && t[a] === " ") a++;
+    while (b > a && t[b - 1] === " ") b--;
+    out.push([a, b]);
+  }
+  return out;
+}
+
+function tableTab(view: EditorView, dir: 1 | -1): boolean {
+  const { state } = view;
+  const r = state.selection.main;
+  const line = state.doc.lineAt(r.head);
+  if (!isRow(line.text) || state.selection.ranges.length > 1) return false;
+  const select = (ln: { from: number; text: string }, i: number) => {
+    const c = cells(ln.text);
+    const [a, b] = c[Math.max(0, Math.min(i, c.length - 1))];
+    view.dispatch({ selection: EditorSelection.range(ln.from + a, ln.from + b), scrollIntoView: true });
+    return true;
+  };
+  const here = cells(line.text);
+  const col = here.findIndex(([, b], i) => r.head - line.from <= b || i === here.length - 1);
+  if (col < 0) return false;
+  const step = (n: number) => {
+    let ln = n;
+    while (ln >= 1 && ln <= state.doc.lines && isRule(state.doc.line(ln).text)) ln += dir;
+    return ln >= 1 && ln <= state.doc.lines && isRow(state.doc.line(ln).text) ? state.doc.line(ln) : null;
+  };
+  if (dir === 1 && col + 1 < here.length) return select(line, col + 1);
+  if (dir === -1 && col > 0) return select(line, col - 1);
+  const next = step(line.number + dir);
+  if (next) return select(next, dir === 1 ? 0 : cells(next.text).length - 1);
+  if (dir === -1) return true;
+  // Past the last cell of the last row: add a row.
+  const row = "\n|" + "  |".repeat(here.length);
+  view.dispatch({ changes: { from: line.to, insert: row }, selection: { anchor: line.to + 3 }, scrollIntoView: true });
+  return true;
+}
+
+// ---- A small formatting bar above selected text, like Notion's.
+const BUBBLE: { id: FormatId; text: string; style?: string }[] = [
+  { id: "bold", text: "B", style: "font-weight:700" },
+  { id: "italic", text: "I", style: "font-style:italic;font-family:Georgia,serif" },
+  { id: "underline", text: "U", style: "text-decoration:underline" },
+  { id: "strike", text: "S", style: "text-decoration:line-through" },
+  { id: "highlight", text: "H", style: "background:var(--warn-soft);border-radius:3px;padding:0 3px" },
+  { id: "code", text: "</>", style: "font-family:var(--font-geist-mono),monospace;font-size:11px" },
+  { id: "link", text: "Link" },
+  { id: "h2", text: "H2" },
+  { id: "bullet", text: "List" },
+];
+
+function bubbleTip(state: EditorState): readonly Tooltip[] {
+  const r = state.selection.main;
+  if (r.empty || state.selection.ranges.length > 1) return [];
+  return [
+    {
+      pos: r.from,
+      end: r.to,
+      above: true,
+      arrow: false,
+      create: (view) => {
+        const dom = document.createElement("div");
+        dom.className = "cm-bubble";
+        dom.setAttribute("role", "toolbar");
+        dom.setAttribute("aria-label", "Format selection");
+        const mac = isMac();
+        for (const b of BUBBLE) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = b.text;
+          if (b.style) btn.setAttribute("style", b.style);
+          const label = `${FORMAT[b.id].label} (${keyLabel(FORMAT[b.id].key, mac)})`;
+          btn.title = label;
+          btn.setAttribute("aria-label", label);
+          btn.addEventListener("mousedown", (e) => e.preventDefault());
+          btn.addEventListener("click", () => formatCmd(view, b.id));
+          dom.appendChild(btn);
+        }
+        return { dom, offset: { x: 0, y: 6 } };
+      },
+    },
+  ];
+}
+
+// Shown once the mouse is released, so it doesn't jump around while dragging a selection.
+const dragging = StateField.define<boolean>({
+  create: () => false,
+  update: (v, tr) => {
+    for (const e of tr.effects) if (e.is(setDragging)) return e.value;
+    return v;
+  },
+});
+const setDragging = StateEffect.define<boolean>();
+const bubbleField = StateField.define<readonly Tooltip[]>({
+  create: bubbleTip,
+  update: (tips, tr) => (tr.state.field(dragging) ? [] : tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setDragging)) ? bubbleTip(tr.state) : tips),
+  provide: (f) => showTooltip.computeN([f], (s) => s.field(f)),
+});
+const bubble: Extension = [
+  dragging,
+  bubbleField,
+  EditorView.domEventHandlers({
+    mousedown: (e, v) => {
+      if (e.button !== 0) return false;
+      v.dispatch({ effects: setDragging.of(true) });
+      const up = () => {
+        document.removeEventListener("mouseup", up);
+        v.dispatch({ effects: setDragging.of(false) });
+      };
+      document.addEventListener("mouseup", up);
+      return false;
+    },
+  }),
+  EditorView.theme({
+    ".cm-tooltip.cm-tooltip-above:has(.cm-bubble), .cm-tooltip:has(> .cm-bubble)": { border: "1px solid var(--border)", borderRadius: "10px", background: "var(--panel)", boxShadow: "0 6px 20px rgb(0 0 0 / .14)" },
+    ".cm-bubble": { display: "flex", gap: "1px", padding: "3px" },
+    ".cm-bubble button": { minWidth: "28px", height: "28px", padding: "0 6px", borderRadius: "6px", fontSize: "13px", color: "var(--text)", background: "transparent", border: "0", cursor: "pointer", fontFamily: "var(--font-geist-sans), system-ui, sans-serif" },
+    ".cm-bubble button:hover": { background: "var(--panel-2)" },
+  }),
+];
+
+// ---- Folding: headings fold their section, lists and code blocks fold too.
+const folding: Extension = [
+  codeFolding({ placeholderText: "…" }),
+  foldGutter({
+    markerDOM: (open) => {
+      const s = document.createElement("span");
+      s.className = "cm-fold-mark";
+      s.textContent = open ? "▾" : "▸";
+      s.title = open ? "Fold" : "Unfold";
+      return s;
+    },
+  }),
+  EditorView.theme({
+    ".cm-gutters": { background: "transparent", border: "0", color: "var(--muted)" },
+    ".cm-foldGutter": { width: "18px" },
+    ".cm-foldGutter .cm-gutterElement": { display: "flex", justifyContent: "center", cursor: "pointer" },
+    ".cm-fold-mark": { opacity: "0", transition: "opacity .12s", fontSize: "12px" },
+    "&:hover .cm-fold-mark": { opacity: ".45" },
+    ".cm-gutterElement:hover .cm-fold-mark, .cm-fold-mark[title=Unfold]": { opacity: "1" },
+    ".cm-foldPlaceholder": { background: "var(--panel-2)", border: "1px solid var(--border)", color: "var(--muted)", borderRadius: "5px", padding: "0 6px", margin: "0 4px" },
+  }),
+];
+
 export function NoteEditor({
   value,
   onChange,
@@ -275,6 +414,7 @@ export function NoteEditor({
   placeholder = "Start writing… type / for blocks, [[ to link a note, # for a tag",
   className = "",
   autoFocus,
+  live = true,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -286,8 +426,11 @@ export function NoteEditor({
   placeholder?: string;
   className?: string;
   autoFocus?: boolean;
+  /** Hide Markdown symbols except on the line being edited. */
+  live?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const liveConf = useRef(new Compartment());
   const view = useRef<EditorView | null>(null);
   const emitted = useRef(value);
   const cb = useRef({ onChange, titles, tags, onFiles });
@@ -346,12 +489,17 @@ export function NoteEditor({
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(highlight),
       codeLinePlugin,
-      underlinePlugin,
+      liveConf.current.of(livePreview(live)),
+      bubble,
+      folding,
       autocompletion({ override: [complete], icons: false, activateOnTyping: true }),
       cmPlaceholder(placeholder),
       EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on", autocapitalize: "sentences", "aria-label": "Note text" }),
       keymap.of([
         ...FORMATS.map((f) => ({ key: f.key, run: (v: EditorView) => formatCmd(v, f.id), preventDefault: true })),
+        { key: "Tab", run: (v) => tableTab(v, 1) },
+        { key: "Shift-Tab", run: (v) => tableTab(v, -1) },
+        ...foldKeymap,
         ...closeBracketsKeymap,
         ...completionKeymap,
         ...searchKeymap,
@@ -394,6 +542,10 @@ export function NoteEditor({
     // The editor is created once per mount; later `value` changes are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: liveConf.current.reconfigure(livePreview(live)) });
+  }, [live]);
 
   // Outside changes (another device, a restored version, a ticked box in the preview).
   useEffect(() => {
