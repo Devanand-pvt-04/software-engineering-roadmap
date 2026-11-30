@@ -79,7 +79,8 @@ function build(exportMode = false): MarkdownIt {
     if (lang === "math" || lang === "latex") return md.render(`$$\n${src}\n$$`, env);
     const exportMode = (env as Env)?.exportMode;
     const head = `<div class="nb-code-head"><span>${esc(lang || "code")}</span>${exportMode ? "" : `<button type="button" data-copy>Copy</button>`}</div>`;
-    return `<div class="nb-code">${head}<pre><code class="hljs${lang ? " language-" + esc(lang) : ""}">${highlight(src, lang)}</code></pre></div>`;
+    const canon = LANG_ALIAS[lang] ?? lang;
+    return `<div class="nb-code"${canon ? ` data-lang="${esc(canon)}"` : ""}>${head}<pre><code class="hljs${lang ? " language-" + esc(lang) : ""}">${highlight(src, lang)}</code></pre></div>`;
   };
 
   // Images: asset:<id> are uploaded images, sketch:<id> are drawings.

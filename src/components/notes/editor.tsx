@@ -35,7 +35,11 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif", lineHeight: "1.7", overflow: "auto" },
   ".cm-underline": { textDecoration: "underline", textUnderlineOffset: "3px" },
-  ".cm-line.cm-codeline": { fontFamily: "var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "13.5px", backgroundColor: "var(--panel-2)" },
+  ".cm-line.cm-codeline": { fontFamily: "var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "13.5px", marginLeft: "12px", marginRight: "12px", paddingLeft: "14px", paddingRight: "14px" },
+  ".cm-line.cm-codeline-first": { borderTopLeftRadius: "10px", borderTopRightRadius: "10px", paddingTop: "4px", fontSize: "12px" },
+  ".cm-line.cm-codeline-last": { borderBottomLeftRadius: "10px", borderBottomRightRadius: "10px", paddingBottom: "4px", fontSize: "12px" },
+  ".cm-codeline .cm-selectionMatch": { backgroundColor: "rgb(130 170 255 / .25)" },
+  ".cm-inline-code": { fontFamily: "var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "0.88em", fontWeight: "500", color: "var(--code-inline)", backgroundColor: "var(--code-inline-bg)", borderRadius: "5px", padding: "0.1em 0.3em" },
   ".cm-content": { padding: "14px 0 40vh", caretColor: "var(--accent)", maxWidth: "100%" },
   ".cm-line": { padding: "0 16px" },
   ".cm-cursor": { borderLeftColor: "var(--accent)", borderLeftWidth: "2px" },
@@ -64,31 +68,43 @@ const highlight = HighlightStyle.define([
   { tag: t.strikethrough, textDecoration: "line-through" },
   { tag: t.link, color: "var(--accent)" },
   { tag: t.url, color: "var(--muted)" },
-  { tag: t.monospace, color: "var(--java)" },
   { tag: [t.processingInstruction, t.contentSeparator, t.meta], color: "var(--muted)" },
   { tag: t.quote, color: "var(--muted)", fontStyle: "italic" },
   { tag: t.keyword, color: "var(--hl-kw, #cf222e)" },
   { tag: [t.string, t.special(t.string), t.regexp], color: "var(--hl-str, #0a3069)" },
   { tag: [t.number, t.bool, t.null, t.atom], color: "var(--hl-num, #0550ae)" },
   { tag: [t.comment, t.lineComment, t.blockComment], color: "var(--hl-com, #6e7781)", fontStyle: "italic" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName), t.className, t.typeName], color: "var(--hl-fn, #8250df)" },
-  { tag: [t.propertyName, t.attributeName], color: "var(--hl-var, #953800)" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName), t.function(t.definition(t.variableName))], color: "var(--hl-fn, #8250df)" },
+  { tag: [t.className, t.typeName, t.namespace, t.standard(t.variableName)], color: "var(--hl-type, var(--hl-fn, #8250df))" },
+  { tag: [t.propertyName, t.attributeName, t.tagName, t.definition(t.propertyName)], color: "var(--hl-var, #953800)" },
+  { tag: [t.annotation, t.modifier, t.operatorKeyword, t.self], color: "var(--hl-meta, var(--hl-kw, #cf222e))" },
+  { tag: [t.operator, t.derefOperator], color: "var(--hl-meta, inherit)" },
 ]);
 
-// Lines inside fenced code blocks get a monospace font and a tinted background, like the preview.
+// Fenced code blocks look like a small dark code window, like the rendered note; `inline code` gets a tinted chip.
 const codeLine = Decoration.line({ class: "cm-codeline" });
+const codeFirst = Decoration.line({ class: "cm-codeline cm-codeline-first" });
+const codeLast = Decoration.line({ class: "cm-codeline cm-codeline-last" });
+const codeOnly = Decoration.line({ class: "cm-codeline cm-codeline-first cm-codeline-last" });
+const inlineCode = Decoration.mark({ class: "cm-inline-code" });
 function codeLines(view: EditorView): DecorationSet {
   const b = new RangeSetBuilder<Decoration>();
+  const { doc } = view.state;
   for (const { from, to } of view.visibleRanges)
     syntaxTree(view.state).iterate({
       from,
       to,
       enter: (n) => {
+        if (n.name === "InlineCode") {
+          b.add(n.from, n.to, inlineCode);
+          return false;
+        }
         if (n.name !== "FencedCode") return;
-        for (let pos = n.from; pos <= n.to; ) {
-          const line = view.state.doc.lineAt(pos);
-          b.add(line.from, line.from, codeLine);
-          pos = line.to + 1;
+        const first = doc.lineAt(n.from).number;
+        const last = doc.lineAt(n.to).number;
+        for (let l = first; l <= last; l++) {
+          const line = doc.line(l);
+          b.add(line.from, line.from, first === last ? codeOnly : l === first ? codeFirst : l === last ? codeLast : codeLine);
         }
         return false;
       },
