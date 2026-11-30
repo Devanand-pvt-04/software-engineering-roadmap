@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useContent } from "@/lib/content";
 import { getState, useStore, useToday } from "@/lib/store";
 import { dayKey } from "@/lib/schedule";
@@ -9,7 +9,9 @@ import { extractCards } from "@/lib/notes/cards";
 import { history, saveImage, snapshot, type Snapshot } from "@/lib/notes/assets";
 import { toggleTask, headingId } from "@/lib/notes/render";
 import { SNIPPETS } from "@/lib/notes/templates";
+import { FORMAT, isMac, keyLabel, withKey, type FormatId } from "@/lib/notes/shortcuts";
 
+const noSub = () => () => {};
 const snippet = (id: string) => SNIPPETS.find((x) => x.id === id)!.text;
 import { blankSketch, type Sketch } from "@/lib/notes/sketch";
 import {
@@ -122,6 +124,12 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
   };
 
   const api = useRef<EditorApi | null>(null);
+  // Shortcut labels follow the platform (⌘ on Mac); the server renders the Ctrl version.
+  const mac = useSyncExternalStore(noSub, isMac, () => false);
+  const formatItems = useMemo(
+    () => (["h1", "h2", "h3", "paragraph", "highlight", "quote", "wiki", "math"] as FormatId[]).map((fid) => ({ label: FORMAT[fid].label, hint: keyLabel(FORMAT[fid].key, mac), format: fid })),
+    [mac],
+  );
   const [sketch, setSketch] = useState<{ id: string; data: Sketch | null; isNew: boolean } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -169,6 +177,7 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
   const editSketch = (sid: string) => setSketch({ id: sid, data: getSketch(sid), isNew: false });
 
   const ed = () => api.current;
+  const k = (id: FormatId) => withKey(id, mac);
   const editorVisible = mode !== "read";
 
   return (
@@ -238,30 +247,30 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
       <div className="sticky top-[49px] z-10 -mx-1 flex items-center gap-1 rounded-xl border border-line bg-panel px-1 py-1 lg:top-0">
         {editorVisible ? (
           <>
-            <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
-              <Tool label="Heading" d="M5 4v12M15 4v12M5 10h10" onClick={() => ed()?.linePrefix("## ")} />
-              <Tool label="Bold (Ctrl+B)" d="M6 4h5a3 3 0 010 6H6zM6 10h6a3 3 0 010 6H6z" onClick={() => ed()?.wrap("**")} />
-              <Tool label="Italic (Ctrl+I)" d="M12 4H8M12 16H8M11 4l-2 12" onClick={() => ed()?.wrap("_")} />
-              <Tool label="Inline code (Ctrl+E)" d="M7 6l-4 4 4 4M13 6l4 4-4 4" onClick={() => ed()?.wrap("`", "`", "code")} />
-              <Tool label="Link (Ctrl+K)" d="M8 12l4-4M7 9l-2 2a3 3 0 004 4l2-2M13 11l2-2a3 3 0 00-4-4L9 7" onClick={() => ed()?.wrap("[", "](https://)", "link")} />
+            <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pr-4 [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]">
+              <Tool label={k("h2")} d="M5 4v12M15 4v12M5 10h10" onClick={() => ed()?.format("h2")} />
+              <Tool label={k("bold")} d="M6 4h5a3 3 0 010 6H6zM6 10h6a3 3 0 010 6H6z" onClick={() => ed()?.format("bold")} />
+              <Tool label={k("italic")} d="M12 4H8M12 16H8M11 4l-2 12" onClick={() => ed()?.format("italic")} />
+              <Tool label={k("underline")} d="M6 3v6a4 4 0 008 0V3M5 17h10" onClick={() => ed()?.format("underline")} />
+              <Tool label={k("strike")} d="M4 10h12M13.5 6C13 4.5 11.7 4 10 4 8 4 6.5 5 6.5 6.7M7 13.5c.4 1.6 1.6 2.5 3.3 2.5 2 0 3.5-1 3.5-2.7" onClick={() => ed()?.format("strike")} />
+              <Tool label={k("code")} d="M7 6l-4 4 4 4M13 6l4 4-4 4" onClick={() => ed()?.format("code")} />
+              <Tool label={k("link")} d="M8 12l4-4M7 9l-2 2a3 3 0 004 4l2-2M13 11l2-2a3 3 0 00-4-4L9 7" onClick={() => ed()?.format("link")} />
               <span className="mx-0.5 h-5 w-px shrink-0 bg-line" />
-              <Tool label="Bullet list" d="M8 5h9M8 10h9M8 15h9M4 5h.01M4 10h.01M4 15h.01" onClick={() => ed()?.linePrefix("- ")} />
-              <Tool label="Checklist" d="M3 5l1.5 1.5L7 4M3 13l1.5 1.5L7 12M10 5h7M10 13h7" onClick={() => ed()?.linePrefix("- [ ] ")} />
+              <Tool label={k("bullet")} d="M8 5h9M8 10h9M8 15h9M4 5h.01M4 10h.01M4 15h.01" onClick={() => ed()?.format("bullet")} />
+              <Tool label={k("numbered")} d="M9 5h8M9 10h8M9 15h8M3.5 4.5l1-.5v3M3 13h2l-2 2.5h2" onClick={() => ed()?.format("numbered")} />
+              <Tool label={k("task")} d="M3 5l1.5 1.5L7 4M3 13l1.5 1.5L7 12M10 5h7M10 13h7" onClick={() => ed()?.format("task")} />
               <span className="mx-0.5 h-5 w-px shrink-0 bg-line" />
-              <Tool label="Code block" d="M3 4h14v12H3zM6 8l2 2-2 2M10 12h4" onClick={() => ed()?.insert("```java\n|\n```", true)} />
+              <Tool label={k("codeblock")} d="M3 4h14v12H3zM6 8l2 2-2 2M10 12h4" onClick={() => ed()?.format("codeblock")} />
               <Tool label="Table" d="M3 4h14v12H3zM3 8h14M3 12h14M9 4v12" onClick={() => ed()?.insert(snippet("table"), true)} />
               <Tool label="Image (or paste / drop one)" d="M3 4h14v12H3zM3 13l4-4 3 3 2-2 5 5M13 8h.01" onClick={() => fileInput.current?.click()} />
               <Tool label="Sketch (draw by hand)" d="M3 17c3-1 4-6 7-6s2 4 5 4M14 3l3 3-7 7H7v-3z" onClick={() => setSketch({ id: newId(), data: null, isNew: true })} />
               <Tool label="Diagram" d="M3 3h5v4H3zM12 13h5v4h-5zM5.5 7v3h9v3" onClick={() => ed()?.insert(snippet("flow"), true)} />
-              <Tool label="Flashcard (Q: / A:)" d="M3 5h14v10H3zM7 9h6M7 12h3" onClick={() => ed()?.insert("Q: |\nA: ", true)} />
+              <Tool label={k("card")} d="M3 5h14v10H3zM7 9h6M7 12h3" onClick={() => ed()?.format("card")} />
             </div>
             <InsertMenu
+              api={api}
               items={[
-                { label: "Highlight", hint: "==text==", run: () => ed()?.wrap("==") },
-                { label: "Numbered list", hint: "1.", run: () => ed()?.linePrefix("1. ") },
-                { label: "Quote", hint: ">", run: () => ed()?.linePrefix("> ") },
-                { label: "Link to a note", hint: "[[ ]]", run: () => ed()?.wrap("[[", "]]", "Note title") },
-                { label: "Inline math", hint: "$ … $", run: () => ed()?.wrap("$", "$", "O(n \\log n)") },
+                ...formatItems,
                 ...SNIPPETS.filter((x) => !["table", "flow", "card", "todo", "h2", "code"].includes(x.id)).map((x) => ({ label: x.label, hint: x.hint, run: () => ed()?.insert(x.text, true) })),
               ]}
             />
@@ -595,11 +604,13 @@ function RoadmapPicker({ onPick, onCancel }: { onPick: (ref: string) => void; on
 export interface InsertItem {
   label: string;
   hint: string;
-  run: () => void;
+  run?: () => void;
+  /** A formatting action, applied through the editor. */
+  format?: FormatId;
 }
 
 /** Sits outside the toolbar's scrolling strip so the menu isn't clipped. */
-function InsertMenu({ items }: { items: InsertItem[] }) {
+function InsertMenu({ items, api }: { items: InsertItem[]; api: React.RefObject<EditorApi | null> }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -628,7 +639,8 @@ function InsertMenu({ items }: { items: InsertItem[] }) {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 setOpen(false);
-                s.run();
+                if (s.format) api.current?.format(s.format);
+                else s.run?.();
               }}
             >
               {s.label}

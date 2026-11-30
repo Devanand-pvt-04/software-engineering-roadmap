@@ -16,6 +16,7 @@ export const PROSE_CSS = `
 .nb-prose a.nb-tag{text-decoration:none;color:var(--accent);font-size:.9em}
 .nb-prose hr{border:0;border-top:1px solid var(--border);margin:1.5em 0}
 .nb-prose strong{font-weight:650}
+.nb-prose ins{text-decoration:underline;text-underline-offset:2px}
 .nb-prose mark{background:var(--warn-soft);color:inherit;padding:0 2px;border-radius:3px}
 .nb-prose blockquote{border-left:3px solid var(--border);padding:.2em 0 .2em 1em;color:var(--muted)}
 .nb-prose img.nb-img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--border);display:block;margin:.6em 0}

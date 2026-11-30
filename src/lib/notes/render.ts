@@ -5,6 +5,7 @@ import markdownit, { type MarkdownIt, type Token } from "markdown-it";
 import taskLists from "markdown-it-task-lists";
 import footnote from "markdown-it-footnote";
 import mark from "markdown-it-mark";
+import ins from "markdown-it-ins";
 import hljs from "highlight.js/lib/core";
 import java from "highlight.js/lib/languages/java";
 import python from "highlight.js/lib/languages/python";
@@ -57,10 +58,11 @@ function highlight(code: string, lang: string): string {
 const CALLOUTS: Record<string, string> = { note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution", interview: "Interview", example: "Example", question: "Question", summary: "Summary" };
 
 function build(exportMode = false): MarkdownIt {
-  const md = markdownit({ html: false, linkify: true, breaks: false, typographer: false });
+  const md = markdownit({ html: false, linkify: true, breaks: true, typographer: false });
   md.use(taskLists, { enabled: true });
   md.use(footnote);
   md.use(mark);
+  md.use(ins); // ++underline++
   // Exports use MathML only, which browsers and Word render without extra stylesheets or fonts.
   if (katexPlugin) md.use(katexPlugin, { throwOnError: false, enableMathBlockInHtml: false, ...(exportMode ? { output: "mathml" } : {}) } as never);
 

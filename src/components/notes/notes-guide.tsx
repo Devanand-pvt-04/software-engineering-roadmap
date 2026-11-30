@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useHydrated } from "@/lib/store";
 import { NotePreview } from "./preview";
+import { FORMATS, keyLabel } from "@/lib/notes/shortcuts";
+
+const both = (key: string) => keyLabel(key).replace(/^Ctrl/, "Ctrl/⌘").replace("Alt", "Alt/⌥");
 
 const F = "```";
 const SECTIONS: { title: string; text: string; src: string }[] = [
   {
     title: "Text",
-    text: "Headings, bold, italic, highlight, strikethrough, links and lists. Ctrl+B, Ctrl+I, Ctrl+E (code) and Ctrl+K (link) work in the editor.",
+    text: "Headings, bold, italic, underline, highlight, strikethrough, links and lists. Every one has a keyboard shortcut (listed at the bottom). Press Enter once for a new line, or leave a blank line to start a new paragraph.",
     src: `## Heading
-**bold**, _italic_, ==highlight==, ~~struck out~~, \`inline code\`, [a link](https://example.com)
+**bold**, _italic_, ++underline++, ==highlight==, ~~struck out~~, \`inline code\`, [a link](https://example.com)
 
 - a bullet
   - nested
@@ -141,11 +144,11 @@ export function NotesGuide() {
       <section className="card p-5 text-sm">
         <h2 className="mb-2 font-semibold">Keyboard</h2>
         <ul className="grid gap-1 sm:grid-cols-2">
-          <li>Ctrl/⌘ B · bold</li>
-          <li>Ctrl/⌘ I · italic</li>
-          <li>Ctrl/⌘ E · inline code</li>
-          <li>Ctrl/⌘ K · link</li>
-          <li>Ctrl/⌘ Shift H · highlight</li>
+          {FORMATS.map((f) => (
+            <li key={f.id}>
+              <kbd className="font-mono text-xs">{both(f.key)}</kbd> · {f.label.toLowerCase()}
+            </li>
+          ))}
           <li>Ctrl/⌘ F · find and replace in the note</li>
           <li>Ctrl/⌘ Z / Shift Z · undo / redo</li>
           <li>Tab / Shift Tab · indent list items</li>
