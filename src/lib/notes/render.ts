@@ -161,12 +161,21 @@ function build(exportMode = false): MarkdownIt {
       if (ts[i].type !== "blockquote_open") continue;
       const inline = ts[i + 2];
       if (ts[i + 1]?.type !== "paragraph_open" || inline?.type !== "inline") continue;
-      const m = inline.content.match(/^\[!(\w+)\][ \t]*([^\n]*)/);
+      const m = inline.content.match(/^\[!(\w+)\]([+-]?)[ \t]*([^\n]*)/);
       if (!m) continue;
       const kind = m[1].toLowerCase();
       const label = CALLOUTS[kind] ?? m[1];
       ts[i].attrJoin("class", `nb-callout nb-callout-${CALLOUTS[kind] ? kind : "note"}`);
-      ts[i].attrSet("data-title", m[2] || label);
+      ts[i].attrSet("data-title", m[3] || label);
+      // [!tip]- starts folded, [!tip]+ starts open but can be folded.
+      if (m[2]) {
+        ts[i].attrSet("data-fold", m[2]);
+        for (let j = i + 1; j < ts.length; j++)
+          if (ts[j].type === "blockquote_close" && ts[j].level === ts[i].level) {
+            ts[j].attrSet("data-fold", m[2]);
+            break;
+          }
+      }
       // Drop the marker line from the paragraph.
       const first = inline.children ?? [];
       const brk = first.findIndex((c) => c.type === "softbreak" || c.type === "hardbreak");
@@ -178,12 +187,19 @@ function build(exportMode = false): MarkdownIt {
       }
     }
   });
-  md.renderer.rules.blockquote_open = (tokens, idx, opts, _env, self) => {
+  md.renderer.rules.blockquote_open = (tokens, idx, opts, env, self) => {
     const t = tokens[idx];
     const title = t.attrGet("data-title") ? String(t.attrGet("data-title")) : null;
     if (!title) return self.renderToken(tokens, idx, opts);
-    return `<blockquote class="${esc(String(t.attrGet("class") ?? ""))}"><div class="nb-callout-title">${esc(title)}</div>`;
+    const cls = esc(String(t.attrGet("class") ?? ""));
+    const fold = t.attrGet("data-fold");
+    if (fold) {
+      const open = fold === "+" || (env as Env)?.exportMode;
+      return `<details class="${cls} nb-callout-fold"${open ? " open" : ""}><summary class="nb-callout-title">${esc(title)}</summary>`;
+    }
+    return `<blockquote class="${cls}"><div class="nb-callout-title">${esc(title)}</div>`;
   };
+  md.renderer.rules.blockquote_close = (tokens, idx, opts, _env, self) => (tokens[idx].attrGet("data-fold") ? "</details>\n" : self.renderToken(tokens, idx, opts));
 
   return md;
 }

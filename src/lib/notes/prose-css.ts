@@ -40,8 +40,13 @@ export const PROSE_CSS = `
 .nb-prose .nb-pending{color:var(--muted);text-align:left;font-size:12px}
 .nb-prose .nb-error{color:var(--danger);font-size:12px;white-space:pre-wrap;text-align:left}
 .nb-prose .katex-display{overflow-x:auto;overflow-y:hidden;padding:.2em 0}
-.nb-prose blockquote.nb-callout{border:1px solid var(--border);border-left:4px solid var(--accent);background:var(--accent-soft);color:var(--text);border-radius:8px;padding:.6em 1em}
-.nb-prose blockquote.nb-callout>*:last-child{margin-bottom:0}
+.nb-prose details.nb-callout>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:.4em}
+.nb-prose details.nb-callout>summary::-webkit-details-marker{display:none}
+.nb-prose details.nb-callout>summary::before{content:"▸";font-size:.9em;transition:transform .15s}
+.nb-prose details.nb-callout[open]>summary::before{transform:rotate(90deg)}
+.nb-prose details.nb-callout:not([open])>summary{margin-bottom:0}
+.nb-prose .nb-callout{border:1px solid var(--border);border-left:4px solid var(--accent);background:var(--accent-soft);color:var(--text);border-radius:8px;padding:.6em 1em}
+.nb-prose .nb-callout>*:last-child{margin-bottom:0}
 .nb-prose .nb-callout-title{font-weight:650;font-size:.82em;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);margin-bottom:.2em}
 .nb-prose .nb-callout-tip,.nb-prose .nb-callout-summary,.nb-prose .nb-callout-example{border-left-color:var(--ok);background:var(--ok-soft)}
 .nb-prose .nb-callout-tip .nb-callout-title,.nb-prose .nb-callout-summary .nb-callout-title,.nb-prose .nb-callout-example .nb-callout-title{color:var(--ok)}
