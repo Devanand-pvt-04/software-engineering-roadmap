@@ -52,11 +52,17 @@ export interface HintLadder {
   pattern: string;
   hints: string[];
 }
+/** A day's exact study list: concepts covered and each step with its links. */
+export interface DayPlanView {
+  learn: string[];
+  steps: { t: string; links?: LinkRef[] }[];
+}
 export interface DayItem {
   day: Day;
   text: string;
   links: LinkRef[];
   specs: SpecView[];
+  plan?: DayPlanView;
 }
 export interface Problem {
   slug: string;
@@ -87,6 +93,7 @@ export interface SessionDef {
   hours: number;
   text: string;
   links: LinkRef[];
+  plan?: DayPlanView;
 }
 export interface Week {
   /** Stable id used in every progress key ("M15", "J3", or a new id like "M37"). Never changes when weeks are inserted or reordered. */
