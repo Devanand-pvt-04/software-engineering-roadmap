@@ -6,6 +6,7 @@ import { keys } from "@/lib/roadmap";
 import { sessionText, type Session } from "@/lib/sessions";
 import { CheckRow, TrackTag } from "./ui";
 import { Specifics } from "./week-view";
+import type { DayPlanView } from "@/lib/roadmap";
 
 export const hoursLabel = (h: number) => (h === 1 ? "1 h" : `${h} h`);
 
@@ -30,6 +31,7 @@ export function SessionItem({ x, actions, detail = true }: { x: Session; actions
       <CheckRow k={x.key} color={color} links={detail ? links : undefined}>
         {text}
       </CheckRow>
+      {detail && (item?.plan ?? x.plan) && <DayPlanBox plan={(item?.plan ?? x.plan)!} />}
       {detail && item && <Specifics specs={item.specs} />}
       {detail && x.track === "review" && <ReviewChecks n={x.n} />}
       {actions && <div className="ml-8 mt-1 flex flex-wrap gap-2">{actions}</div>}
@@ -64,5 +66,41 @@ function ReviewChecks({ n }: { n: number }) {
         , and tick the review once you have.
       </p>
     </div>
+  );
+}
+
+/** The exact study list for a session: the concepts it covers, then each step with its links. Open by default. */
+export function DayPlanBox({ plan }: { plan: DayPlanView }) {
+  return (
+    <details open className="group mb-2 min-w-0 sm:ml-8 rounded-lg bg-panel-2 px-3 py-2 text-[13px] leading-relaxed">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+        <span>Exactly what to do</span>
+        <span className="inline-block transition-transform group-open:rotate-90" aria-hidden>
+          ›
+        </span>
+      </summary>
+      {plan.learn.length > 0 && (
+        <div className="mt-2">
+          <span className="font-medium">You&apos;ll learn: </span>
+          <span className="text-muted">{plan.learn.join(" · ")}</span>
+        </div>
+      )}
+      <ol className="mt-2 min-w-0 list-decimal space-y-2 pl-5">
+        {plan.steps.map((s, i) => (
+          <li key={i}>
+            <span>{s.t}</span>
+            {s.links && s.links.length > 0 && (
+              <span className="mt-1 flex flex-wrap gap-1.5">
+                {s.links.map((l) => (
+                  <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="chip !bg-panel max-w-full !whitespace-normal break-words text-left">
+                    {l.label} <span className="opacity-60">↗</span>
+                  </a>
+                ))}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }

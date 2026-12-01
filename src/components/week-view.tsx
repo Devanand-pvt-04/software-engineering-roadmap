@@ -7,7 +7,8 @@ import { weekProgress } from "@/lib/progress";
 import { useHydrated, useStore } from "@/lib/store";
 import { dayKey, fmtShort, parseDate } from "@/lib/schedule";
 import { usePlan } from "@/lib/use-plan";
-import { SessionItem } from "./session-row";
+import { DayPlanBox, SessionItem } from "./session-row";
+import { SESSION_TEMPLATE } from "@/lib/sessions";
 import { Bar, CheckRow, SectionTitle } from "./ui";
 import { ProblemRow } from "./problem-row";
 import dynamic from "next/dynamic";
@@ -99,6 +100,15 @@ export function WeekView({ track, n }: { track: Track; n: number }) {
               </div>
             );
           })}
+          {/* Before the plan is set up there are no scheduled sessions: show the week's own list. */}
+          {!mine.length &&
+            (w.sessions?.length ? w.sessions.map((d) => ({ label: d.label, text: d.text, plan: d.plan })) : w.checklist.map((d) => ({ label: SESSION_TEMPLATE.find((x) => x.from === d.day)?.label ?? d.day, text: d.text, plan: d.plan }))).map((d, i) => (
+              <div key={i} className="py-2">
+                <div className="mb-0.5 text-xs font-medium">{d.label}</div>
+                <p className="text-[15px] leading-relaxed">{d.text}</p>
+                {d.plan && <div className="-ml-8 mt-1"><DayPlanBox plan={d.plan} /></div>}
+              </div>
+            ))}
         </div>
         {w.problemNote && <p className="mt-3 text-sm text-muted">{w.problemNote}</p>}
       </section>

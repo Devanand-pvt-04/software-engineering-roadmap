@@ -4659,8 +4659,7 @@
     "Floating-point imprecision (0.1 + 0.2) and BigDecimal for money",
     "char is a 16-bit UTF-16 code unit, not a \"character\"",
     "javap -c to read bytecode",
-    "jshell for quick experiments",
-    "⭐"
+    "jshell for quick experiments"
    ],
    "resources": [
     {
@@ -5079,8 +5078,7 @@
     "Law of Demeter (\"don't talk to strangers\")",
     "Swallowing exceptions and losing stack traces",
     "Exceptions are slow when used for control flow",
-    "Tell, don't ask",
-    "⭐"
+    "Tell, don't ask"
    ],
    "resources": [
     {
@@ -5161,8 +5159,7 @@
     "Arrays.asList returns a fixed-size list",
     "Mutating an object used as a HashMap key breaks the map",
     "Use ArrayDeque, not Stack (legacy, synchronized)",
-    "Heap pollution with raw types",
-    "⭐"
+    "Heap pollution with raw types"
    ],
    "resources": [
     {

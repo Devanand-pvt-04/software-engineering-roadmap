@@ -7,7 +7,7 @@
 import type { ClientContent } from "./content";
 import type { State } from "./merge";
 import { entryDay } from "./day";
-import { keys, type LinkRef, type Track } from "./roadmap";
+import { keys, type DayPlanView, type LinkRef, type Track } from "./roadmap";
 import { addDays, dayKey, parseDate } from "./schedule";
 import type { Day } from "./constants";
 
@@ -27,6 +27,7 @@ export interface Session {
   hours: number;
   text?: string;
   links?: LinkRef[];
+  plan?: DayPlanView;
   /** Default position in the queue. */
   base: number;
 }
@@ -109,7 +110,7 @@ export function allSessions(c: ClientContent): Session[] {
         const total = w.sessions.reduce((a, x) => a + x.hours, 0) || 1;
         let cum = 0;
         w.sessions.forEach((d, i) => {
-          week.push({ key: keys.session(w.id, i), track: t, n, weekId: w.id, label: d.label, hours: d.hours, text: d.text, links: d.links, base: 0, slot: ((cum + d.hours / 2) / total) * 0.99 });
+          week.push({ key: keys.session(w.id, i), track: t, n, weekId: w.id, label: d.label, hours: d.hours, text: d.text, links: d.links, ...(d.plan ? { plan: d.plan } : {}), base: 0, slot: ((cum + d.hours / 2) / total) * 0.99 });
           cum += d.hours;
         });
       } else

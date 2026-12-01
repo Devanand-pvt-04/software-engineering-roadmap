@@ -12,6 +12,7 @@ import { BRIEFS, type Brief } from "@/data/briefs";
 import { CORE_TIME, FREE_ALTERNATIVES } from "@/data/estimates";
 import { CONTEST_INFO, PHASE2 } from "@/data/phase2";
 import { EXPLAIN } from "@/data/explain";
+import { DAYS } from "@/data/days";
 import type { Day } from "@/lib/constants";
 import type { ClientContent } from "@/lib/content";
 import { TRACKS, legacyId, type Group, type LinkRef, type Phase2SetView, type Problem, type Track, type Week, type SpecView } from "@/lib/roadmap";
@@ -120,9 +121,9 @@ function enrich(track: Track, w: RawWeek, i: number): Week {
       ...(r.core && CORE_TIME[id] ? { time: CORE_TIME[id] } : {}),
       ...(freeFor(r.text) ? { free: freeFor(r.text) } : {}),
     })),
-    checklist: w.checklist.map((c) => ({ ...c, links: links(c.text), specs: specsAll("day", c.day) })),
+    checklist: w.checklist.map((c) => ({ ...c, links: links(c.text), specs: DAYS[`${id}:${c.day}`] ? [] : specsAll("day", c.day), ...(DAYS[`${id}:${c.day}`] ? { plan: DAYS[`${id}:${c.day}`] } : {}) })),
     after: w.after.map((a) => ({ text: a, links: links(a) })),
-    sessions: w.sessions?.length ? w.sessions.map((x) => ({ ...x, links: links(x.text) })) : undefined,
+    sessions: w.sessions?.length ? w.sessions.map((x, j) => ({ ...x, links: links(x.text), ...(DAYS[`${id}:${j}`] ? { plan: DAYS[`${id}:${j}`] } : {}) })) : undefined,
   };
   return renumberAll(track, out);
 }
