@@ -2,7 +2,7 @@
 // Edits to the live plan. Each one writes a few small entries (session order, hours for a date),
 // so it syncs like any tick and can be undone by writing the old value back.
 import { getState, setEntry } from "./store";
-import { dayHoursKey, orderKey, rhythmOf, weekdayIndex, type Plan, type Planned, type Session } from "./sessions";
+import { dayHoursKey, orderKey, partKey, rhythmOf, weekdayIndex, type PartDone, type Plan, type Planned, type Session } from "./sessions";
 import { dayKey, parseDate } from "./schedule";
 
 const orderOf = (x: Session) => {
@@ -44,4 +44,20 @@ export function doToday(plan: Plan, x: Planned, today: Date) {
 /** Put a date back on the weekly rhythm. */
 export function resetDay(date: string) {
   setEntry(dayHoursKey(date), null);
+}
+
+/** Finished today's part of a session split over several days: the rest is planned from the next study day. */
+export function donePart(x: Planned, date: string) {
+  const v = getState().entries[partKey(x.key)]?.v as PartDone | null | undefined;
+  const prev = v && typeof v.h === "number" ? v : null;
+  const last = (prev?.d === date ? prev.last : 0) + x.hours;
+  setEntry(partKey(x.key), { h: (prev?.h ?? 0) + x.hours, d: date, last } satisfies PartDone);
+}
+
+/** Take back the part(s) marked done today. */
+export function undoPart(x: Session, plan: Plan) {
+  const pd = plan.partDone.get(x.key);
+  if (!pd) return;
+  const h = pd.h - pd.last;
+  setEntry(partKey(x.key), h > 0.01 ? ({ h, d: pd.d, last: 0 } satisfies PartDone) : null);
 }

@@ -3,12 +3,18 @@
 import Link from "next/link";
 import { useContent, getWeek } from "@/lib/content";
 import { keys } from "@/lib/roadmap";
-import { sessionText, type Session } from "@/lib/sessions";
+import { sessionText, type Planned, type Session } from "@/lib/sessions";
 import { CheckRow, TrackTag } from "./ui";
 import { Specifics } from "./week-view";
 import type { DayPlanView } from "@/lib/roadmap";
 
 export const hoursLabel = (h: number) => (h === 1 ? "1 h" : `${h} h`);
+
+/** "part 1 of 2 · 1.5 of 3 h" for a session split over days, else its hours. */
+export function partHours(x: Session | Planned): string {
+  const p = "part" in x ? x.part : undefined;
+  return p ? `part ${p.i} of ${p.of} · ${x.hours} of ${hoursLabel(p.total)}` : hoursLabel(x.hours);
+}
 
 /** One session: its track and week, what to do, the box to tick, and optional actions underneath. */
 export function SessionItem({ x, actions, detail = true }: { x: Session; actions?: React.ReactNode; detail?: boolean }) {
@@ -26,7 +32,7 @@ export function SessionItem({ x, actions, detail = true }: { x: Session; actions
           <TrackTag track={x.track} n={x.n} />
         )}
         <span className="font-medium text-fg">{x.label}</span>
-        <span>· {hoursLabel(x.hours)}</span>
+        <span>· {partHours(x)}</span>
       </div>
       <CheckRow k={x.key} color={color} links={detail ? links : undefined}>
         {text}

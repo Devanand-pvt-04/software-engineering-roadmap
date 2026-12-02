@@ -76,7 +76,7 @@ export default function Page() {
           </table>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          Nothing is tied to a weekday. You set how many hours you have each day, and the app fills your days from this list in order. One preset is weekend-heavy:{" "}
+          Nothing is tied to a weekday. You set how many hours you have each day, and the app fills your days from this list in order. A session longer than the time left on a day is split into parts: that day takes part 1 and the rest goes on your next study day, so no study day is left empty. One preset is weekend-heavy:{" "}
           {WEEKDAYS.map((d, i) => `${d} ${RHYTHM_PRESETS[0].hours[i]} h`).join(", ")}, which fits one plan week into each calendar week. Pick your own days and hours, and what happens when you miss a day, in{" "}
           <Link href="/settings#rhythm" className="underline">
             Settings

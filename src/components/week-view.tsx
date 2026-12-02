@@ -27,7 +27,7 @@ export function WeekView({ track, n }: { track: Track; n: number }) {
   const group = groupOf(c, track, n);
   const isLastOfGroup = group && group.weeks[group.weeks.length - 1] === n;
   const live = usePlan();
-  const planned = new Map(live?.plan.planned.map((x) => [x.key, x.date]) ?? []);
+  const planned = live?.plan.plannedOn ?? new Map<string, string>();
   const mine = live ? live.plan.sessions.filter((x) => x.n === n && (x.track === track || x.track === "review")) : [];
   const dates = mine.map((x) => live!.plan.doneOn.get(x.key) ?? planned.get(x.key)).filter(Boolean).sort() as string[];
   const todayKey = live ? dayKey(live.today) : "";

@@ -21,7 +21,7 @@ export interface PhaseInfo {
 export function phasesOf(c: ClientContent, plan: Plan, track: Track): { phases: PhaseInfo[]; week: number; finished: boolean } {
   const finished = !plan.planned.some((p) => p.track === track);
   const week = currentWeek(plan, track);
-  const planned = new Map(plan.planned.map((p) => [p.key, p.date]));
+  const planned = plan.plannedOn;
   const phases = (c.groups[track] ?? []).map((g, index): PhaseInfo => {
     const xs = plan.sessions.filter((x) => x.track === track && g.weeks.includes(x.n));
     const dates = xs.map((x) => plan.doneOn.get(x.key) ?? planned.get(x.key)).filter(Boolean).sort() as string[];
