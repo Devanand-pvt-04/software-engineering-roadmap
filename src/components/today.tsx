@@ -6,7 +6,7 @@ import { problemStats } from "@/lib/progress";
 import { useStore } from "@/lib/store";
 import { usePlan, type LivePlan } from "@/lib/use-plan";
 import { currentWeek, planLength, dayHoursKey, RHYTHM_KEY, MISS_KEY, missPolicyOf, MIN_WEEK_SESSIONS, rhythmOf, rhythmTotal, weekdayIndex, type Planned } from "@/lib/sessions";
-import { doToday, resetDay, skipDay, swapSessions } from "@/lib/plan-actions";
+import { doToday, donePart, resetDay, skipDay, swapSessions, undoPart } from "@/lib/plan-actions";
 import { addDays, dayKey, fmt, parseDate } from "@/lib/schedule";
 import { dueCards } from "@/lib/quiz";
 import { contestNudge, fmtContest } from "@/lib/contest";
@@ -15,7 +15,7 @@ import { StartPicker } from "./start-picker";
 import { MissEditor, RhythmEditor } from "./rhythm-editor";
 import { setEntry } from "@/lib/store";
 import { ProblemRow } from "./problem-row";
-import { SessionItem, hoursLabel } from "./session-row";
+import { SessionItem, hoursLabel, partHours } from "./session-row";
 import { YouAreHere } from "./big-picture";
 
 const dayName = (d: string, today: string) => {
@@ -39,6 +39,7 @@ function Today({ live }: { live: LivePlan }) {
   const finished = plan.planned.length === 0;
   const todays = before ? [] : (plan.byDate.get(t) ?? []);
   const doneToday = plan.sessions.filter((x) => plan.doneOn.get(x.key) === t);
+  const partsToday = plan.sessions.filter((x) => !plan.doneKeys.has(x.key) && plan.partDone.get(x.key)?.d === t && plan.partDone.get(x.key)!.last > 0);
   const upcoming = plan.planned.filter((p) => p.date > t || before);
   const nextDays = [...new Set(upcoming.map((p) => p.date))].slice(0, 3);
   const overridden = s.entries[dayHoursKey(t)]?.v !== undefined && s.entries[dayHoursKey(t)]?.v !== null;
@@ -94,6 +95,11 @@ function Today({ live }: { live: LivePlan }) {
               x={x}
               actions={
                 <>
+                  {x.part && x.part.i < x.part.of && (
+                    <button className="btn !py-1 !text-[13px]" onClick={() => donePart(x, t)} title="Saves the hours you did; the rest stays on your next study day">
+                      ✓ Done with this part
+                    </button>
+                  )}
                   {(todays[i + 1] ?? upcoming[0]) && (
                     <button className="btn !py-1 !text-[13px]" onClick={() => swapSessions(x, todays[i + 1] ?? upcoming[0])} title="Do the next session instead, and this one in its place">
                       ⇄ Swap with next
@@ -108,10 +114,21 @@ function Today({ live }: { live: LivePlan }) {
               }
             />
           ))}
-          {doneToday.length > 0 && (
+          {(doneToday.length > 0 || partsToday.length > 0) && (
             <div className={todays.length ? "mt-2 border-t border-line pt-2" : ""}>
               {doneToday.map((x) => (
                 <SessionItem key={x.key} x={x} detail={false} />
+              ))}
+              {partsToday.map((x) => (
+                <div key={x.key} className="flex items-center justify-between gap-3 py-2 text-[14px]">
+                  <span className="min-w-0">
+                    <span className="mr-1 text-ok">✓</span> Did {hoursLabel(plan.partDone.get(x.key)!.last)} of <b>{x.label}</b>
+                    <span className="text-muted"> · the rest is on your next study day</span>
+                  </span>
+                  <button className="shrink-0 text-xs text-muted underline hover:text-fg" onClick={() => undoPart(x, plan)}>
+                    Undo
+                  </button>
+                </div>
               ))}
             </div>
           )}
@@ -128,7 +145,7 @@ function Today({ live }: { live: LivePlan }) {
           {todays.length === 0 && next && (
             <div className={doneToday.length || todays.length ? "mt-3 border-t border-line pt-3" : "mt-1"}>
               <p className="text-[15px]">
-                {doneToday.length ? "Done for today. Nice work." : "Nothing planned today."} Next up {dayName(next.date, t).toLowerCase() === "tomorrow" ? "tomorrow" : `on ${dayName(next.date, t)}`}: <b>{next.label}</b> ({hoursLabel(next.hours)}).
+                {doneToday.length || partsToday.length ? "Done for today. Nice work." : "Nothing planned today."} Next up {dayName(next.date, t).toLowerCase() === "tomorrow" ? "tomorrow" : `on ${dayName(next.date, t)}`}: <b>{next.label}</b> ({partHours(next)}).
               </p>
               <button className="btn btn-primary mt-3" onClick={() => doToday(plan, next, now)}>
                 Do it today instead
@@ -219,7 +236,7 @@ function UpcomingRow({ x, onToday }: { x: Planned; onToday?: () => void }) {
         <span className={`mr-2 text-xs font-semibold ${x.track === "main" ? "text-main" : x.track === "java" ? "text-java" : "text-ok"}`}>
           {x.track === "main" ? "Main" : x.track === "java" ? "Java" : "Review"} W{x.n}
         </span>
-        {x.label} <span className="text-muted">· {hoursLabel(x.hours)}</span>
+        {x.label} <span className="text-muted">· {partHours(x)}</span>
       </div>
       {onToday && (
         <button className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-accent hover:bg-accent-soft" onClick={onToday}>

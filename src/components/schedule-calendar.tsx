@@ -1,0 +1,280 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { useStore } from "@/lib/store";
+import type { LivePlan } from "@/lib/use-plan";
+import {
+  dayHoursKey,
+  rhythmOf,
+  weekdayIndex,
+  type Planned,
+  type Session,
+} from "@/lib/sessions";
+import { addDays, dayKey, parseDate } from "@/lib/schedule";
+import { partHours } from "./session-row";
+
+type Item = { x: Session | Planned; done: boolean };
+
+const trackText = (t: Session["track"]) =>
+  t === "main" ? "text-main" : t === "java" ? "text-java" : "text-ok";
+const trackBg = (t: Session["track"]) =>
+  t === "main" ? "bg-main" : t === "java" ? "bg-java" : "bg-ok";
+const tag = (x: Session) =>
+  `${x.track === "main" ? "Main" : x.track === "java" ? "Java" : "Review"} W${x.n}`;
+const href = (x: Session) =>
+  x.track === "review" ? `/main/${x.n}` : `/${x.track}/${x.n}`;
+const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/**
+ * Month calendar of the whole plan: what was done on each past day, what's planned on each coming day,
+ * and study days that went by with nothing done. Tap a day to see its sessions.
+ */
+export function ScheduleCalendar({ live }: { live: LivePlan }) {
+  const s = useStore();
+  const { plan, today } = live;
+  const t = dayKey(today);
+  const rhythm = rhythmOf(s);
+
+  // Every day that has something: done sessions and parts on their day, planned ones on theirs.
+  const byDay = useMemo(() => {
+    const m = new Map<string, Item[]>();
+    const add = (d: string, it: Item) => m.set(d, [...(m.get(d) ?? []), it]);
+    for (const x of plan.sessions) {
+      const d = plan.doneOn.get(x.key);
+      if (d) add(d, { x, done: true });
+      const pd = plan.partDone.get(x.key);
+      if (!d && pd && pd.last > 0)
+        add(pd.d, { x: { ...x, hours: pd.last }, done: true });
+    }
+    for (const p of plan.planned) add(p.date, { x: p, done: false });
+    return m;
+  }, [plan]);
+
+  const first = live.start < t ? live.start : t;
+  const last = plan.finish && plan.finish > t ? plan.finish : t;
+  const [month, setMonth] = useState(() => ({
+    y: today.getFullYear(),
+    m: today.getMonth(),
+  }));
+  const [sel, setSel] = useState(t);
+
+  const firstMonth = parseDate(first);
+  const lastMonth = parseDate(last);
+  const canPrev =
+    month.y * 12 + month.m >
+    firstMonth.getFullYear() * 12 + firstMonth.getMonth();
+  const canNext =
+    month.y * 12 + month.m <
+    lastMonth.getFullYear() * 12 + lastMonth.getMonth();
+  const go = (delta: number) =>
+    setMonth(({ y, m }) => ({
+      y: y + Math.floor((m + delta) / 12),
+      m: (((m + delta) % 12) + 12) % 12,
+    }));
+
+  const monthStart = new Date(month.y, month.m, 1);
+  const gridStart = addDays(monthStart, -weekdayIndex(monthStart));
+  const cells: string[] = [];
+  for (
+    let d = gridStart;
+    d.getMonth() === month.m || cells.length % 7 !== 0 || cells.length === 0;
+    d = addDays(d, 1)
+  )
+    cells.push(dayKey(d));
+
+  const studyHours = (d: string) => {
+    const v = s.entries[dayHoursKey(d)]?.v;
+    return typeof v === "number" ? v : rhythm[weekdayIndex(parseDate(d))];
+  };
+  const missed = (d: string) =>
+    d < t && d >= live.start && studyHours(d) > 0 && !byDay.get(d)?.length;
+
+  // Month totals for the header line.
+  const inMonth = cells.filter((d) => parseDate(d).getMonth() === month.m);
+  const doneN = inMonth.reduce(
+    (a, d) => a + (byDay.get(d) ?? []).filter((i) => i.done).length,
+    0,
+  );
+  const plannedN = inMonth.reduce(
+    (a, d) => a + (byDay.get(d) ?? []).filter((i) => !i.done).length,
+    0,
+  );
+  const missedN = inMonth.filter(missed).length;
+
+  const selItems = byDay.get(sel) ?? [];
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <button
+          className="btn !px-2.5 !py-1"
+          onClick={() => go(-1)}
+          disabled={!canPrev}
+          aria-label="Previous month"
+        >
+          ‹
+        </button>
+        <div className="text-center">
+          <div className="font-semibold">
+            {monthStart.toLocaleDateString(undefined, {
+              month: "long",
+              year: "numeric",
+            })}
+          </div>
+          <div className="text-xs text-muted">
+            {doneN} done · {plannedN} planned
+            {missedN ? ` · ${missedN} missed day${missedN > 1 ? "s" : ""}` : ""}
+          </div>
+        </div>
+        <button
+          className="btn !px-2.5 !py-1"
+          onClick={() => go(1)}
+          disabled={!canNext}
+          aria-label="Next month"
+        >
+          ›
+        </button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-line bg-line">
+        {WD.map((w) => (
+          <div
+            key={w}
+            className="bg-panel-2 py-1 text-center text-[11px] font-semibold uppercase tracking-wider text-muted"
+          >
+            <span className="sm:hidden">{w[0]}</span>
+            <span className="hidden sm:inline">{w}</span>
+          </div>
+        ))}
+        {cells.map((d) => {
+          const items = byDay.get(d) ?? [];
+          const out = parseDate(d).getMonth() !== month.m;
+          const isToday = d === t;
+          const rest = studyHours(d) === 0 && !items.length;
+          const allDone = items.length > 0 && items.every((i) => i.done);
+          return (
+            <button
+              key={d}
+              onClick={() => setSel(d)}
+              aria-label={`${parseDate(d).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}: ${items.length ? `${items.filter((i) => i.done).length} done, ${items.filter((i) => !i.done).length} planned` : missed(d) ? "missed" : rest ? "rest day" : "nothing planned"}`}
+              className={`flex min-h-14 flex-col items-stretch gap-0.5 p-1 text-left align-top sm:min-h-24 sm:p-1.5 ${rest ? "bg-panel-2" : "bg-panel"} ${out ? "opacity-45" : ""} ${sel === d ? "outline-2 -outline-offset-2 outline-accent" : ""} hover:bg-accent-soft/50`}
+            >
+              <span
+                className={`flex items-center justify-between text-[11px] tabular-nums sm:text-xs ${isToday ? "font-bold text-accent" : "text-muted"}`}
+              >
+                <span
+                  className={
+                    isToday
+                      ? "grid size-5 place-items-center rounded-full bg-accent text-white"
+                      : ""
+                  }
+                >
+                  {parseDate(d).getDate()}
+                </span>
+                {allDone && <span className="text-ok">✓</span>}
+              </span>
+              {/* Phones: one dot per session. Wider screens: a short line per session. */}
+              <span className="flex flex-wrap gap-0.5 sm:hidden">
+                {items.map((i, k) => (
+                  <span
+                    key={k}
+                    className={`size-1.5 rounded-full ${trackBg(i.x.track)} ${i.done ? "" : "opacity-40"}`}
+                  />
+                ))}
+                {missed(d) && (
+                  <span className="text-[10px] leading-none text-warn">
+                    missed
+                  </span>
+                )}
+              </span>
+              <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
+                {items.slice(0, 3).map((i, k) => (
+                  <span
+                    key={k}
+                    className={`truncate rounded px-1 text-[11px] leading-4 ${i.done ? "bg-ok-soft text-fg" : "bg-panel-2"}`}
+                    title={`${tag(i.x)} ${i.x.label}`}
+                  >
+                    <span className={`font-semibold ${trackText(i.x.track)}`}>
+                      {i.done ? "✓ " : ""}
+                      {tag(i.x)}
+                    </span>{" "}
+                    {i.x.label}
+                  </span>
+                ))}
+                {items.length > 3 && (
+                  <span className="px-1 text-[11px] text-muted">
+                    +{items.length - 3} more
+                  </span>
+                )}
+                {missed(d) && (
+                  <span className="px-1 text-[11px] text-warn">Missed</span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
+        <span>
+          <span className="mr-1 inline-block size-2 rounded-full bg-main" />
+          Main
+        </span>
+        <span>
+          <span className="mr-1 inline-block size-2 rounded-full bg-java" />
+          Java
+        </span>
+        <span>
+          <span className="mr-1 inline-block size-2 rounded-full bg-ok" />
+          Review
+        </span>
+        <span>Solid: done · faded: planned</span>
+        <span>
+          <span className="mr-1 inline-block size-2 rounded-sm border border-line bg-panel-2" />
+          Rest day
+        </span>
+      </div>
+
+      <div className="mt-4 rounded-lg bg-panel-2 px-3 py-2">
+        <div
+          className={`text-sm font-semibold ${sel === t ? "text-accent" : ""}`}
+        >
+          {sel === t
+            ? "Today"
+            : parseDate(sel).toLocaleDateString(undefined, {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+        </div>
+        {selItems.length ? (
+          selItems.map((i) => (
+            <div key={`${i.x.key}${i.done}`} className="py-1 text-[14px]">
+              <Link
+                href={href(i.x)}
+                className={`mr-2 text-xs font-semibold ${trackText(i.x.track)}`}
+              >
+                {tag(i.x)}
+              </Link>
+              {i.x.label} <span className="text-muted">· {partHours(i.x)}</span>
+              {i.done && (
+                <span className="ml-2 text-xs font-semibold text-ok">Done</span>
+              )}
+            </div>
+          ))
+        ) : (
+          <p className="py-1 text-sm text-muted">
+            {missed(sel)
+              ? "A study day with nothing done."
+              : studyHours(sel) === 0
+                ? "Rest day."
+                : sel < t
+                  ? "Nothing done."
+                  : "Nothing planned."}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
