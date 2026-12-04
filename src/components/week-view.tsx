@@ -82,6 +82,16 @@ export function WeekView({ track, n }: { track: Track; n: number }) {
         )}
       </nav>
 
+      {c.interview.includes(w.id) && (
+        <Link href={`/interview/${track}/${n}`} className="card flex items-center justify-between gap-3 px-5 py-3 text-sm hover:border-muted">
+          <span>
+            <span className="font-semibold">Interview cheat sheet</span>
+            <span className="text-muted"> · questions, model answers and gotchas for this topic</span>
+          </span>
+          <span className="text-muted" aria-hidden>→</span>
+        </Link>
+      )}
+
       {/* sessions */}
       <section className="card p-5">
         <SectionTitle hint="Planned from your weekly rhythm">Sessions</SectionTitle>

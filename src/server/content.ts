@@ -13,6 +13,7 @@ import { CORE_TIME, FREE_ALTERNATIVES } from "@/data/estimates";
 import { CONTEST_INFO, PHASE2 } from "@/data/phase2";
 import { EXPLAIN } from "@/data/explain";
 import { DAYS } from "@/data/days";
+import { sheetIds } from "@/server/interview";
 import type { Day } from "@/lib/constants";
 import type { ClientContent } from "@/lib/content";
 import { TRACKS, legacyId, type Group, type LinkRef, type Phase2SetView, type Problem, type Track, type Week, type SpecView } from "@/lib/roadmap";
@@ -161,6 +162,7 @@ export function clientContent(): ClientContent {
     urlNoteSections: URL_NOTE_SECTIONS,
     urlNoteTitle: "What happens when I type a URL",
     encouragement: ENCOURAGEMENT,
+    interview: [...sheetIds()],
   };
 }
 

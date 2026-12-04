@@ -19,6 +19,8 @@ export interface ClientContent {
   urlNoteSections: { id: string; phase: string; title: string; hint: string }[];
   urlNoteTitle: string;
   encouragement: string | null;
+  /** Week ids that have an interview cheat sheet. */
+  interview: string[];
 }
 
 const Ctx = createContext<ClientContent | null>(null);

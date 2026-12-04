@@ -20,6 +20,7 @@ const I = {
   java: "M6 4L2 10l4 6M14 4l4 6-4 6M11 3L9 17",
   review: "M4 4h12v9H4zM7 16h6M10 13v3M7 8l2 2 4-4",
   problems: "M4 10l4 4 8-9",
+  interview: "M3 6h14v10H3zM7 6V4h6v2M3 11h14",
   journal: "M5 2h10v16H5zM8 6h4M8 9h4M8 12h2",
   guide: "M10 18a8 8 0 100-16 8 8 0 000 16zM10 14v.01M10 11a2 2 0 10-2-2",
   glossary: "M4 3h9l3 3v11H4zM7 8h6M7 11h6M7 14h4",
@@ -43,6 +44,7 @@ function useNav(): { primary: NavItem[]; practice: NavItem[]; more: NavItem[] } 
       { href: "/notes", label: "Notes", icon: I.journal, match: "/notes" },
       { href: "/review", label: "Review", icon: I.review },
       { href: "/problems", label: "Problems", icon: I.problems },
+      { href: "/interview", label: "Interview prep", icon: I.interview },
     ],
     more: [
       { href: "/guide", label: "How it works", icon: I.guide },
