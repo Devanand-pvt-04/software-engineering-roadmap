@@ -8,6 +8,7 @@ import { useSync } from "@/lib/store";
 import { usePlan } from "@/lib/use-plan";
 import { currentWeek } from "@/lib/sessions";
 import { AliasMigrate } from "./alias-migrate";
+import { AskChat } from "./ask-chat";
 import { signInGitHub, signOutAction } from "@/app/actions";
 
 type NavItem = { href: string; label: string; short?: string; icon: string; match?: string };
@@ -194,6 +195,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <AliasMigrate />
         <div className={`mx-auto ${path.startsWith("/notes") ? "max-w-6xl" : "max-w-3xl"}`}>{children}</div>
       </main>
+      <AskChat />
     </div>
   );
 }
