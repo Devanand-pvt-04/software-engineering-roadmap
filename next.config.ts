@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // in case Vercel's system variables aren't exposed to functions at runtime.
   env: { ZTD_REPO_OWNER: process.env.VERCEL_GIT_REPO_OWNER ?? "" },
   partialPrefetching: true,
+  // Interview cheat sheets are Markdown files read from disk (src/server/interview.ts).
+  outputFileTracingIncludes: { "/**": ["./src/data/interview/*.md"] },
   turbopack: {
     rules: {
       "*.css": {
