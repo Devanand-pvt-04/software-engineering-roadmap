@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useContent } from "@/lib/content";
 import { getState, setEntries, setEntry, useSettings, useToday } from "@/lib/store";
-import { baselinePlan, planLength } from "@/lib/sessions";
-import { addDays, dayKey, fmt, mondayOf, parseDate, startForWeek } from "@/lib/schedule";
+import { baselinePlan, planLength, startForPlanWeek } from "@/lib/sessions";
+import { addDays, dayKey, fmt, mondayOf, parseDate } from "@/lib/schedule";
 
 /** Lets the person choose when their plan starts: a date, next Monday, or "I've already done N weeks". */
 export function StartPicker({ compact = false, onDone }: { compact?: boolean; onDone?: () => void }) {
@@ -23,7 +23,7 @@ export function StartPicker({ compact = false, onDone }: { compact?: boolean; on
   };
   /** Start far enough back that this is week N, and mark every session before week N as done on the day it was planned. */
   const already = () => {
-    const start = startForWeek(today, week);
+    const start = startForPlanWeek(c, getState(), today, week);
     setEntry("cfg:start", start);
     const s = getState();
     const marks = baselinePlan(c, s, start)

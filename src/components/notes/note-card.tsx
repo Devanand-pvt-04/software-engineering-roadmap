@@ -70,13 +70,13 @@ export function NoteCard({ n, terms, a }: { n: NoteView; terms: string[]; a: Car
   const text = matchSnippet(bodyAfterTitle(n), terms);
   const extra = n.allTags.length - TAGS_SHOWN;
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-panel p-4 pl-5 transition-colors hover:border-muted/60 focus-within:border-accent">
+    <article className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-line bg-panel p-4 pl-5 transition-colors hover:border-muted/60 focus-within:border-accent">
       {n.status && <span className={`absolute inset-y-0 left-0 w-1 ${STATUS_STYLE[n.status].bar}`} aria-hidden />}
       <div className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1 font-semibold leading-snug">
           <button
             onClick={a.onOpen}
-            className="text-left outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-accent"
+            className="cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-accent"
           >
             {n.pinned && (
               <span className="mr-1.5 inline-flex align-[-2px] text-accent" title="Pinned">

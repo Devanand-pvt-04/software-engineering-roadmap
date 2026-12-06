@@ -28,8 +28,51 @@ export interface Session {
   text?: string;
   links?: LinkRef[];
   plan?: DayPlanView;
+  /**
+   * Hours of each step of "Exactly what to do", when the session has two or more. Each step has its
+   * own checkbox, so finishing some steps leaves only the rest to be planned.
+   */
+  steps?: number[];
   /** Default position in the queue. */
   base: number;
+}
+
+/** Progress key of one step of a session: `ss:M1:0` -> `sp:M1:0.2`, `cl:M4:Mon` -> `sp:M4:Mon.2`. */
+export const stepKey = (k: string, i: number) => `${k.replace(/^[a-z]{2}:/, "sp:")}.${i}`;
+
+/** Time a step names for itself, like "(about 2 hours" or "about 30 minutes". */
+function namedHours(t: string): number | undefined {
+  const m = t.match(/\b(?:about|around|roughly|~)\s*(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?)\b/i);
+  if (!m) return undefined;
+  const n = Number(m[1]);
+  return /^m/i.test(m[2]) ? n / 60 : n;
+}
+
+/**
+ * Split a session's hours over its steps: a step that names its own time ("about 2 hours") gets that,
+ * the rest share what's left evenly. In quarter hours, adding up to the session's hours exactly.
+ */
+export function splitHours(total: number, steps: string[]): number[] {
+  const named = steps.map(namedHours);
+  let fixed = named.reduce<number>((a, x) => a + (x ?? 0), 0);
+  const free = named.filter((x) => x === undefined).length;
+  // Leave at least a quarter hour for every other step; scale named times down if they'd take it all.
+  const room = Math.max(0, total - free * 0.25);
+  const scale = fixed > room ? room / fixed : free ? 1 : fixed ? total / fixed : 1;
+  fixed *= scale;
+  const each = free ? (total - fixed) / free : 0;
+  // In quarter hours: round down, then hand the quarters left to the steps that lost the most.
+  const q = named.map((x) => Math.max(1, (x === undefined ? each : x * scale) * 4));
+  const out = q.map(Math.floor);
+  let left = Math.round(total * 4) - out.reduce((a, x) => a + x, 0);
+  const byLoss = q.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let j = 0; left > 0; j = (j + 1) % out.length, left--) out[byLoss[j][1]]++;
+  for (let j = out.length - 1; left < 0 && j >= 0; j--)
+    while (left < 0 && out[j] > 1) {
+      out[j]--;
+      left++;
+    }
+  return out.map((x) => x / 4);
 }
 
 /**
@@ -57,7 +100,12 @@ export interface PartDone {
   h: number;
   d: string;
   last: number;
+  /** Hours done on each day (newer entries; older ones only know the last day). */
+  days?: Record<string, number>;
 }
+/** Rhythm in force from a date on (`rh:yyyy-mm-dd`), so a change of rhythm doesn't rewrite past days. */
+export const rhythmFromKey = (d: string) => `rh:${d}`;
+const EARLIEST = "0000-01-01";
 export const RHYTHM_KEY = "cfg:rhythm";
 export const MISS_KEY = "cfg:miss";
 
@@ -84,8 +132,6 @@ export interface MissPolicy {
   extra: number;
 }
 export const DEFAULT_MISS: MissPolicy = { mode: "push", days: [5, 6], extra: 1.5 };
-/** Misses older than this stop being caught up and just push the plan back. */
-export const CATCH_UP_WINDOW = 14;
 
 export function missPolicyOf(s: State): MissPolicy {
   const v = s.entries[MISS_KEY]?.v as Partial<MissPolicy> | null | undefined;
@@ -102,6 +148,9 @@ export function planLength(c: ClientContent): number {
   return Math.max(0, ...c.tracks.map((t) => c.weeks[t]?.length ?? 0));
 }
 
+const withPlan = (plan: DayPlanView | undefined, hours: number): Pick<Session, "plan" | "steps"> =>
+  !plan ? {} : plan.steps.length >= 2 ? { plan, steps: splitHours(hours, plan.steps.map((x) => x.t)) } : { plan };
+
 export function allSessions(c: ClientContent): Session[] {
   const out: Session[] = [];
   const len = planLength(c);
@@ -117,13 +166,14 @@ export function allSessions(c: ClientContent): Session[] {
         const total = w.sessions.reduce((a, x) => a + x.hours, 0) || 1;
         let cum = 0;
         w.sessions.forEach((d, i) => {
-          week.push({ key: keys.session(w.id, i), track: t, n, weekId: w.id, label: d.label, hours: d.hours, text: d.text, links: d.links, ...(d.plan ? { plan: d.plan } : {}), base: 0, slot: ((cum + d.hours / 2) / total) * 0.99 });
+          week.push({ key: keys.session(w.id, i), track: t, n, weekId: w.id, label: d.label, hours: d.hours, text: d.text, links: d.links, ...withPlan(d.plan, d.hours), base: 0, slot: ((cum + d.hours / 2) / total) * 0.99 });
           cum += d.hours;
         });
       } else
         SESSION_TEMPLATE.forEach((d, i) => {
           if (d.track !== t || !d.from) return;
-          week.push({ key: keys.day(w.id, d.from), track: t, n, weekId: w.id, from: d.from, label: d.label, hours: d.hours, base: 0, slot: i / SESSION_TEMPLATE.length });
+          const plan = w.checklist.find((x) => x.day === d.from)?.plan;
+          week.push({ key: keys.day(w.id, d.from), track: t, n, weekId: w.id, from: d.from, label: d.label, hours: d.hours, ...withPlan(plan, d.hours), base: 0, slot: i / SESSION_TEMPLATE.length });
         });
     }
     if (!firstId) continue;
@@ -152,8 +202,80 @@ export function rhythmOf(s: State): Rhythm {
 export const weekdayIndex = (d: Date) => (d.getDay() + 6) % 7;
 export const rhythmTotal = (r: Rhythm) => r.reduce((a, b) => a + b, 0);
 
-const done = (s: State, k: string) => !!s.entries[k]?.v;
-const doneDay = (s: State, k: string) => entryDay(s.entries[k]!);
+/** Rhythm on any date: the `rh:` entry in force then, or the current rhythm when there's no history. */
+export function rhythmHistory(s: State): (d: string) => Rhythm {
+  const list = Object.entries(s.entries)
+    .filter(([k, e]) => k.startsWith("rh:") && Array.isArray(e.v) && e.v.length === 7)
+    .map(([k, e]) => [k.slice(3), e.v as Rhythm] as const)
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const cur = rhythmOf(s);
+  return (d) => {
+    let r: Rhythm | undefined;
+    for (const [from, v] of list) {
+      if (from > d) break;
+      r = v;
+    }
+    return r ?? cur;
+  };
+}
+
+/** The entries that change the rhythm from today on, keeping past days on the rhythm they had. */
+export function rhythmChange(s: State, next: Rhythm, todayKey: string): { key: string; v: unknown }[] {
+  const out: { key: string; v: unknown }[] = [{ key: RHYTHM_KEY, v: next }];
+  if (!Object.keys(s.entries).some((k) => k.startsWith("rh:") && s.entries[k]?.v)) out.push({ key: rhythmFromKey(EARLIEST), v: rhythmOf(s) });
+  out.push({ key: rhythmFromKey(todayKey), v: next });
+  return out;
+}
+
+/** What's been done on a session: ticked steps, parts, or all of it. */
+export interface Credit {
+  /** Hours done (the session's hours once it's done). */
+  hours: number;
+  /** Hours done on each day, where the day is known. */
+  byDay: Map<string, number>;
+  /** Steps ticked. */
+  steps: Set<number>;
+  done: boolean;
+  doneOn?: string;
+}
+
+/**
+ * Progress on one session. A session is done when its own box is ticked or every step is. Hours count on
+ * the day they were done: each step on its day, each part on its day, and only what's left on the day the
+ * session was finished (so finishing the last part doesn't use up the whole session's hours that day).
+ */
+export function creditOf(s: State, x: Session): Credit | undefined {
+  const byDay = new Map<string, number>();
+  const add = (d: string, h: number) => {
+    if (h > 0.001) byDay.set(d, (byDay.get(d) ?? 0) + h);
+  };
+  let hours = 0;
+  const steps = new Set<number>();
+  let lastStep = "";
+  x.steps?.forEach((h, i) => {
+    const e = s.entries[stepKey(x.key, i)];
+    if (!e?.v) return;
+    const d = entryDay(e);
+    steps.add(i);
+    add(d, h);
+    hours += h;
+    if (d > lastStep) lastStep = d;
+  });
+  const v = s.entries[partKey(x.key)]?.v as Partial<PartDone> | null | undefined;
+  if (v && typeof v === "object" && typeof v.h === "number" && v.h > 0 && typeof v.d === "string") {
+    const days = v.days && typeof v.days === "object" ? v.days : { [v.d]: typeof v.last === "number" ? v.last : v.h };
+    for (const [d, h] of Object.entries(days)) if (typeof h === "number") add(d, h);
+    hours += v.h;
+  }
+  const e = s.entries[x.key];
+  if (e?.v || (x.steps && steps.size === x.steps.length)) {
+    const d = e?.v ? entryDay(e) : lastStep;
+    add(d, x.hours - Math.min(x.hours, hours));
+    return { hours: x.hours, byDay, steps, done: true, doneOn: d };
+  }
+  if (hours <= 0) return undefined;
+  return { hours: Math.min(hours, x.hours), byDay, steps, done: false };
+}
 const order = (s: State, x: Session) => {
   const v = s.entries[orderKey(x.key)]?.v;
   return typeof v === "number" ? v : x.base;
@@ -166,6 +288,8 @@ export interface Planned extends Session {
    * `hours` is then this part's hours; `total` is the whole session.
    */
   part?: { i: number; of: number; total: number };
+  /** For a session with steps: the steps not done yet that this day covers. */
+  todo?: number[];
 }
 
 /** Shortest part worth splitting a session into: less time than this on a day isn't used for a long session. */
@@ -177,14 +301,18 @@ export interface Plan {
   byDate: Map<string, Planned[]>;
   /** First planned day of each pending session. */
   plannedOn: Map<string, string>;
-  /** Hours already done on sessions split over several days. */
+  /** Hours already done on sessions split over several days with "Done with this part". */
   partDone: Map<string, PartDone>;
+  /** Progress on every session that has some: steps, parts, or done. */
+  credit: Map<string, Credit>;
+  /** The plan as it would have run from the start date with nothing missed (past days on the rhythm they had). */
+  baseline: Planned[];
   doneKeys: Set<string>;
   doneOn: Map<string, string>;
   /** First day the queue fills from. */
   from: string;
   finish: string | null;
-  /** Hours missed in the last two weeks, and the extra time given to each coming day to catch up. */
+  /** Hours behind the plan since the start, and the extra time given to each coming day to catch up. */
   missed: number;
   catchUp: Map<string, number>;
 }
@@ -197,6 +325,8 @@ interface FillOpts {
   usedFirst: number;
   /** Hours already done on a session, so only the rest is planned. */
   doneHours?: (k: string) => number;
+  /** Steps of a session not done yet, in order, with their hours. */
+  stepsLeft?: (k: string) => { i: number; h: number }[];
   /** Extra catch-up hours to hand out, and the rule for which days take them. */
   catchUp?: { hours: number; policy: MissPolicy; given: Map<string, number> };
 }
@@ -214,6 +344,22 @@ function fill(pending: Session[], fromDay: string, o: FillOpts): Planned[] {
   const out: Planned[] = [];
   const rest = new Map<string, number>(); // hours still to plan, per session
   for (const x of left) rest.set(x.key, Math.max(0.25, x.hours - (o.doneHours?.(x.key) ?? 0)));
+  const first = new Map(rest);
+  /** Hours of a part that ends where a step ends, when that leaves too little of the day to use anyway. */
+  const cut = (k: string, r: number, room: number) => {
+    const steps = o.stepsLeft?.(k);
+    if (!steps?.length) return room;
+    const doneHere = first.get(k)! - r;
+    let cum = 0;
+    let best = 0;
+    for (const st of steps) {
+      cum += st.h;
+      const t = cum - doneHere;
+      if (t > room + 0.01) break;
+      if (t > 0.01) best = t;
+    }
+    return best >= MIN_PART - 0.01 && room - best < MIN_PART - 0.01 ? best : room;
+  };
   const unplannedWeek = new Map<number, number>(); // week -> non-review sessions not yet placed
   for (const x of left) if (x.track !== "review") unplannedWeek.set(x.n, (unplannedWeek.get(x.n) ?? 0) + 1);
   const finish = (i: number) => {
@@ -271,8 +417,9 @@ function fill(pending: Session[], fromDay: string, o: FillOpts): Planned[] {
           out.push({ ...x, hours: r, date: key });
           finish(splitAt);
         } else {
-          out.push({ ...x, hours: room, date: key, part: { i: 0, of: 0, total: x.hours } });
-          rest.set(x.key, r - room);
+          const take = cut(x.key, r, room);
+          out.push({ ...x, hours: take, date: key, part: { i: 0, of: 0, total: x.hours } });
+          rest.set(x.key, r - take);
         }
         used = cap;
       }
@@ -282,10 +429,29 @@ function fill(pending: Session[], fromDay: string, o: FillOpts): Planned[] {
   const parts = new Map<string, Planned[]>();
   for (const p of out) parts.set(p.key, [...(parts.get(p.key) ?? []), p]);
   for (const [k, list] of parts) {
-    const before = (o.doneHours?.(k) ?? 0) > 0 ? 1 : 0;
+    // (Steps ticked don't count as a part: the session shows how many steps are done instead.)
+    const before = (o.doneHours?.(k) ?? 0) > 0 && !o.stepsLeft?.(k).length ? 1 : 0;
     if (list.length + before < 2) continue;
     list.forEach((p, i) => (p.part = { i: before + i + 1, of: before + list.length, total: p.part?.total ?? pending.find((x) => x.key === k)!.hours }));
   }
+  // Which of the steps left each day covers, by hours.
+  if (o.stepsLeft)
+    for (const [k, list] of parts) {
+      const steps = o.stepsLeft(k);
+      if (!steps.length) continue;
+      let at = 0;
+      for (const p of list) {
+        const to = at + p.hours;
+        let cum = 0;
+        p.todo = [];
+        for (const st of steps) {
+          const a = cum;
+          cum += st.h;
+          if (cum > at + 0.01 && a < to - 0.01) p.todo.push(st.i);
+        }
+        at = to;
+      }
+    }
   return out;
 }
 
@@ -298,47 +464,58 @@ export function buildPlan(c: ClientContent, s: State, start: string, today: Date
   const doneKeys = new Set<string>();
   const doneOn = new Map<string, string>();
   const partDone = new Map<string, PartDone>();
+  const credit = new Map<string, Credit>();
   let usedToday = 0;
-  for (const x of sessions)
-    if (done(s, x.key)) {
+  let doneBefore = 0;
+  for (const x of sessions) {
+    const cr = creditOf(s, x);
+    if (!cr) continue;
+    credit.set(x.key, cr);
+    if (cr.done) {
       doneKeys.add(x.key);
-      const d = doneDay(s, x.key);
-      doneOn.set(x.key, d);
-      if (d === todayKey && from === todayKey) usedToday += x.hours;
+      doneOn.set(x.key, cr.doneOn!);
     } else {
       const v = s.entries[partKey(x.key)]?.v as Partial<PartDone> | null | undefined;
-      if (v && typeof v === "object" && typeof v.h === "number" && v.h > 0 && typeof v.d === "string") {
-        const pd = { h: Math.min(v.h, x.hours), d: v.d, last: typeof v.last === "number" ? v.last : v.h };
-        partDone.set(x.key, pd);
-        if (pd.d === todayKey && from === todayKey) usedToday += pd.last;
-      }
+      if (v && typeof v === "object" && typeof v.h === "number" && v.h > 0 && typeof v.d === "string")
+        partDone.set(x.key, { h: Math.min(v.h, x.hours), d: v.d, last: typeof v.last === "number" ? v.last : v.h, ...(v.days ? { days: v.days } : {}) });
     }
+    if (from === todayKey) usedToday += cr.byDay.get(todayKey) ?? 0;
+    let known = 0;
+    for (const [d, h] of cr.byDay) {
+      known += h;
+      if (d < todayKey) doneBefore += h;
+    }
+    // Earlier parts of an older split session whose day wasn't kept: done before today.
+    doneBefore += Math.max(0, cr.hours - known);
+  }
   const pending = sessions.filter((x) => !doneKeys.has(x.key)).sort((a, b) => order(s, a) - order(s, b) || a.base - b.base);
   const hoursOn = (d: string) => {
     const v = s.entries[dayHoursKey(d)]?.v;
     return typeof v === "number" ? v : undefined;
   };
-  // Missed hours: what the rhythm asked for over the last two weeks, minus what got done in them.
+  const rhythmAt = rhythmHistory(s);
+  // The plan as it would have run with nothing missed: past days on the rhythm you had then, with the
+  // days you changed by hand (a skipped day, a holiday) as you set them.
+  const baseline = fill(sessions, start, { rhythm, hoursOn: (d) => (d < todayKey ? (hoursOn(d) ?? rhythmAt(d)[weekdayIndex(parseDate(d))]) : undefined), usedFirst: 0 });
+  // Behind: what that plan had done before today, minus what you did. No time limit: everything missed counts.
   let missed = 0;
   if (from === todayKey) {
-    const winStart = dayKey(addDays(today, -CATCH_UP_WINDOW));
-    let d = parseDate(start > winStart ? start : winStart);
-    for (; dayKey(d) < todayKey; d = addDays(d, 1)) missed += hoursOn(dayKey(d)) ?? rhythm[weekdayIndex(d)];
-    for (const x of sessions) {
-      const on = doneOn.get(x.key);
-      if (on && on >= winStart && on < todayKey) missed -= x.hours;
-      const pd = partDone.get(x.key);
-      if (pd && pd.d >= winStart && pd.d < todayKey) missed -= pd.last;
-    }
-    missed = Math.max(0, missed);
+    const expected = baseline.reduce((a, p) => a + (p.date < todayKey ? p.hours : 0), 0);
+    missed = Math.max(0, expected - doneBefore);
   }
   const policy = missPolicyOf(s);
   const catchUp = new Map<string, number>();
+  const stepsLeft = (k: string) => {
+    const x = sessions.find((y) => y.key === k);
+    const done = credit.get(k)?.steps;
+    return (x?.steps ?? []).map((h, i) => ({ i, h })).filter((st) => !done?.has(st.i));
+  };
   const planned = fill(pending, from, {
     rhythm,
     hoursOn,
     usedFirst: usedToday,
-    doneHours: (k) => partDone.get(k)?.h ?? 0,
+    doneHours: (k) => credit.get(k)?.hours ?? 0,
+    stepsLeft,
     catchUp: policy.mode === "push" ? undefined : { hours: missed, policy, given: catchUp },
   });
   const byDate = new Map<string, Planned[]>();
@@ -347,12 +524,17 @@ export function buildPlan(c: ClientContent, s: State, start: string, today: Date
     byDate.set(p.date, [...(byDate.get(p.date) ?? []), p]);
     if (!plannedOn.has(p.key)) plannedOn.set(p.key, p.date);
   }
-  return { sessions, planned, byDate, plannedOn, partDone, doneKeys, doneOn, from, finish: planned.length ? planned[planned.length - 1].date : null, missed, catchUp };
+  return { sessions, planned, byDate, plannedOn, partDone, credit, baseline, doneKeys, doneOn, from, finish: planned.length ? planned[planned.length - 1].date : null, missed, catchUp };
 }
 
-/** The plan as it would run with the current rhythm and nothing missed, from the start date. */
-export function baselinePlan(c: ClientContent, s: State, start: string): Planned[] {
-  return fill(allSessions(c), start, { rhythm: rhythmOf(s), hoursOn: () => undefined, usedFirst: 0 });
+/**
+ * The plan as it would run with nothing missed, from the start date: on the current rhythm, or with
+ * `today`, past days on the rhythm they had then.
+ */
+export function baselinePlan(c: ClientContent, s: State, start: string, today?: Date): Planned[] {
+  const t = today ? dayKey(today) : "";
+  const at = rhythmHistory(s);
+  return fill(allSessions(c), start, { rhythm: rhythmOf(s), hoursOn: (d) => (d < t ? at(d)[weekdayIndex(parseDate(d))] : undefined), usedFirst: 0 });
 }
 
 export interface Pace {
@@ -365,12 +547,33 @@ export interface Pace {
   baselineFinish: string | null;
 }
 export function pace(c: ClientContent, s: State, start: string, today: Date, plan: Plan): Pace {
-  const base = baselinePlan(c, s, start);
   const t = dayKey(today);
   // A split session counts once, on the day of its last part.
-  const expected = base.filter((p) => p.date < t && (!p.part || p.part.i === p.part.of)).length;
+  const expected = plan.baseline.filter((p) => p.date < t && (!p.part || p.part.i === p.part.of)).length;
+  const base = baselinePlan(c, s, start, today);
   const doneCount = plan.doneKeys.size;
   return { done: doneCount, total: plan.sessions.length, expected, diff: doneCount - expected, baselineFinish: base.length ? base[base.length - 1].date : null };
+}
+
+/**
+ * Start date for "I'm on week N": the earliest start (so the most of weeks 1 to N-1 falls before today)
+ * at which week N still starts today or later on your rhythm. Weeks differ in length, so this is
+ * searched rather than assumed to be one plan week per calendar week; that way Pace and catch-up start
+ * at zero instead of showing you behind straight away.
+ */
+export function startForPlanWeek(c: ClientContent, s: State, today: Date, week: number): string {
+  const t = dayKey(today);
+  const firstOf = (k: number) => baselinePlan(c, s, dayKey(addDays(today, -k))).find((p) => p.n >= week)?.date ?? "9999-12-31";
+  if (week <= 1) return t;
+  let lo = 0; // week N starts today or later from here
+  let hi = (week - 1) * 7 * 4; // and before today from here (a light rhythm is at least a quarter as fast)
+  if (firstOf(hi) >= t) return dayKey(addDays(today, -hi));
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (firstOf(mid) >= t) lo = mid;
+    else hi = mid;
+  }
+  return dayKey(addDays(today, -lo));
 }
 
 /** The plan week you're working on: the week of the first session not done yet. */

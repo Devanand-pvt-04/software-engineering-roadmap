@@ -4,7 +4,7 @@
 // Content is never squeezed: changing days or hours only moves the finish date.
 import type { ClientContent } from "./content";
 import type { State } from "./merge";
-import { buildPlan, dayHoursKey, DEFAULT_MISS, MISS_KEY, missPolicyOf, RHYTHM_KEY, RHYTHM_PRESETS, rhythmOf, rhythmTotal, WEEKDAYS, weekdayIndex, type MissPolicy, type Rhythm } from "./sessions";
+import { buildPlan, dayHoursKey, rhythmChange, DEFAULT_MISS, MISS_KEY, missPolicyOf, RHYTHM_KEY, RHYTHM_PRESETS, rhythmOf, rhythmTotal, WEEKDAYS, weekdayIndex, type MissPolicy, type Rhythm } from "./sessions";
 import { addDays, dayKey, fmt, parseDate } from "./schedule";
 
 export interface Proposal {
@@ -125,6 +125,9 @@ function datesIn(q: string, today: Date): string[] {
 const OFF = /\b(off|skip|skipping|busy|away|cant|cannot|can not|wont|unable|no study|not study|dont study|day off|days off|holiday|vacation|break|travel|travell?ing|sick)\b/;
 
 function propose(ctx: ScheduleCtx, list: { key: string; v: unknown }[], changes: string[], startAfter = ctx.start): Proposal {
+  // A new rhythm applies from today on; past days keep the rhythm they had.
+  const r = list.find((x) => x.key === RHYTHM_KEY);
+  if (r) list = [...list.filter((x) => x !== r), ...rhythmChange(ctx.s, r.v as Rhythm, dayKey(ctx.today))];
   const now = Date.now();
   const next: State = { ...ctx.s, entries: { ...ctx.s.entries } };
   for (const x of list) next.entries[x.key] = { v: x.v, t: now };

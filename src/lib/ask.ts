@@ -202,7 +202,7 @@ function weekWhen(plan: Plan, track: Track, n: number): WeekWhen {
     if (d1 && (!from || d1 < from)) from = d1;
     if (d2 && (!to || d2 > to)) to = d2;
   }
-  return { from, to, done: keys.length > 0 && doneCount === keys.length, started: doneCount > 0 || keys.some((k) => plan.partDone.has(k)) };
+  return { from, to, done: keys.length > 0 && doneCount === keys.length, started: doneCount > 0 || keys.some((k) => plan.credit.has(k)) };
 }
 
 function whenLine(ctx: AskContext, track: Track, n: number): string | undefined {
