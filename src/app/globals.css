@@ -219,3 +219,12 @@ code,
   color: #e4e7ef;
   caret-color: #ffcb6b;
 }
+
+/* Notes focus mode: the app's navigation steps aside so only the writing is left. */
+html[data-focus] [data-chrome] {
+  display: none !important;
+}
+html[data-focus] [data-main] {
+  padding-top: 1.5rem;
+  padding-bottom: 3rem;
+}

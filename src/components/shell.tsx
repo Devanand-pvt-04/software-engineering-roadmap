@@ -145,7 +145,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const moreActive = [...practice, ...more].some(active) || path.startsWith("/search");
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel px-3 py-5 lg:flex">
+      <aside data-chrome className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel px-3 py-5 lg:flex">
         <Link href="/" className="mb-4 px-3">
           <div className="text-[15px] font-bold tracking-tight">{APP_NAME}</div>
           <div className="text-xs text-muted">{APP_TAGLINE}</div>
@@ -158,7 +158,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <SyncBadge />
         </div>
       </aside>
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-panel/90 px-4 py-2.5 backdrop-blur lg:hidden">
+      <header data-chrome className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-panel/90 px-4 py-2.5 backdrop-blur lg:hidden">
         <Link href="/" className="font-bold tracking-tight">
           {APP_NAME}
         </Link>
@@ -181,7 +181,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
+      <nav data-chrome className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
         {primary.map((n) => (
           <Link key={n.label} href={n.href} onClick={() => setOpen(false)} aria-current={active(n) ? "page" : undefined} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${active(n) && !open ? "font-semibold text-accent" : "text-muted"}`}>
             <Icon d={n.icon} />
@@ -193,7 +193,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           More
         </button>
       </nav>
-      <main className="min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 lg:py-10">
+      <main data-main className="min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 lg:py-10">
         <AliasMigrate />
         <div className={`mx-auto ${path.startsWith("/notes") ? "max-w-6xl" : "max-w-3xl"}`}>{children}</div>
       </main>
