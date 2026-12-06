@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useContent } from "@/lib/content";
-import { getState, useStore, useToday } from "@/lib/store";
-import { dayKey } from "@/lib/schedule";
+import { getState, lastWriteStored, useStore, useSync, useToday } from "@/lib/store";
+import { addDays, dayKey, parseDate } from "@/lib/schedule";
 import { extractCards } from "@/lib/notes/cards";
 import { history, saveImage, snapshot, type Snapshot } from "@/lib/notes/assets";
 import { toggleTask, headingId } from "@/lib/notes/render";
@@ -38,6 +38,8 @@ const NoteEditor = dynamic(() => import("./editor").then((m) => m.NoteEditor), {
 import { NotePreview } from "./preview";
 import { SketchPad } from "./sketch-pad";
 import { ExportMenu } from "./export-menu";
+import { NI, NIcon } from "./icons";
+import { STATUS_STYLE } from "./note-card";
 
 type Mode = "write" | "split" | "read";
 const MODE_KEY = "ztd:nb-mode";
@@ -51,7 +53,23 @@ function Ico({ d, className = "size-[18px]" }: { d: string; className?: string }
   );
 }
 
-export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: string; notes: NoteView[]; onBack: () => void; onOpen: (id: string) => void; onTag: (t: string) => void; onStudy: (n: NoteView) => void }) {
+export function NotePage({
+  id,
+  notes,
+  onBack,
+  onOpen,
+  onTag,
+  onStudy,
+  onTrashed,
+}: {
+  id: string;
+  notes: NoteView[];
+  onBack: () => void;
+  onOpen: (id: string) => void;
+  onTag: (t: string) => void;
+  onStudy: (n: NoteView) => void;
+  onTrashed?: (id: string, title: string) => void;
+}) {
   const c = useContent();
   const s = useStore();
   const stored = useMemo(() => getNote(s, c, id), [s, c, id]);
@@ -63,7 +81,9 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
   const [body, setBody] = useState(stored?.body ?? "");
   const pending = useRef<{ title?: string; body?: string }>({});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [saved, setSaved] = useState(true);
+  const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const saved = save !== "saving";
 
   const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -71,15 +91,21 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
     const p = pending.current;
     if (p.title === undefined && p.body === undefined) return;
     pending.current = {};
-    updateNote(c, id, p);
-    const n = getNote(getState(), c, id);
-    if (n) void snapshot(id, n.title, n.body);
-    setSaved(true);
+    try {
+      updateNote(c, id, p);
+      const n = getNote(getState(), c, id);
+      if (n) void snapshot(id, n.title, n.body);
+      // The note is in memory either way; this says whether it also reached the browser's storage.
+      setSave(lastWriteStored() ? "saved" : "error");
+      setSavedAt(Date.now());
+    } catch {
+      setSave("error");
+    }
   }, [c, id]);
 
   const queue = (p: { title?: string; body?: string }) => {
     pending.current = { ...pending.current, ...p };
-    setSaved(false);
+    setSave("saving");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, 600);
   };
@@ -102,6 +128,43 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
       flush();
     };
   }, [flush]);
+
+  // Closing the tab mid-save asks first; going back in the app saves on the way out.
+  useEffect(() => {
+    if (saved) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      flush();
+      if (!lastWriteStored()) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saved, flush]);
+
+  // Focus mode: the app's navigation and the note's side panels step aside.
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    if (focus) document.documentElement.dataset.focus = "1";
+    else delete document.documentElement.dataset.focus;
+    return () => {
+      delete document.documentElement.dataset.focus;
+    };
+  }, [focus]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        flush();
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setFocus((f) => !f);
+      } else if (e.key === "Escape" && !e.defaultPrevented && focus && !document.querySelector("[role=dialog],[role=menu],.cm-tooltip-autocomplete")) {
+        setFocus(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [flush, focus]);
 
   const [chosen, setModeState] = useState<Mode | null>(null);
   const mode: Mode = chosen ?? "write";
@@ -198,16 +261,23 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
   const editorVisible = mode !== "read";
 
   return (
-    <div className="space-y-3">
+    <div className={`space-y-3 ${focus ? "mx-auto max-w-3xl" : ""}`}>
       {/* top bar */}
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn !px-2.5" onClick={() => (flush(), onBack())}>
+        <button className="btn !px-2.5" onClick={() => (flush(), setFocus(false), onBack())}>
           <Ico d="M12 4l-6 6 6 6" className="size-4" /> Notes
         </button>
-        <span className="text-xs text-muted" aria-live="polite">
-          {saved ? "Saved" : "Saving…"}
-        </span>
+        <SaveState state={save} at={savedAt} />
         <div className="ml-auto flex items-center gap-1.5">
+          <button
+            className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-panel-2 ${focus ? "bg-accent-soft text-accent" : "text-muted hover:text-fg"}`}
+            onClick={() => setFocus(!focus)}
+            aria-pressed={focus}
+            title={`Focus mode (${mac ? "⌘" : "Ctrl"}+Shift+F, Esc to leave)`}
+          >
+            <NIcon d={NI.focus} />
+            <span className="hidden sm:inline">{focus ? "Exit focus" : "Focus"}</span>
+          </button>
           <button
             className={`grid size-8 place-items-center rounded-lg text-lg leading-none hover:bg-panel-2 ${n.interview ? "text-java" : "text-muted"}`}
             onClick={() => set({ interview: !n.interview })}
@@ -229,7 +299,9 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
                   onOpen(createNote({ title: `${displayTitle(n)} (copy)`, body: n.body, tags: n.tags, refs: n.refs, interview: n.interview }));
                 },
               },
-              n.deleted ? { label: "Restore from trash", run: () => restoreNote(c, id) } : { label: "Move to trash", run: () => (flush(), trashNote(c, id), onBack()), danger: true },
+              n.deleted
+                ? { label: "Restore from trash", run: () => restoreNote(c, id) }
+                : { label: "Move to trash", run: () => (flush(), trashNote(c, id), setFocus(false), onBack(), onTrashed?.(id, displayTitle(n))), danger: true },
               ...(n.deleted ? [{ label: "Delete forever", run: () => confirm("Delete this note for good? This can't be undone.") && (purgeNote(id), onBack()), danger: true }] : []),
             ]}
           />
@@ -258,7 +330,7 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
       />
 
       {/* meta */}
-      <MetaRow n={n} set={set} allTags={allTags()} onTag={onTag} today={today} />
+      {!focus && <MetaRow n={n} set={set} allTags={allTags()} onTag={onTag} today={today} />}
 
       {/* toolbar */}
       <div className="sticky top-[49px] z-10 -mx-1 flex items-center gap-1 rounded-xl border border-line bg-panel px-1 py-1 lg:top-0">
@@ -332,7 +404,7 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
       {/* editor / preview */}
       <div className={`grid gap-3 ${mode === "split" ? "md:grid-cols-2" : ""}`}>
         {chosen && mode !== "read" && (
-        <div className={`card min-h-[60vh] overflow-hidden ${mode === "split" ? "md:max-h-[calc(100vh-14rem)] md:overflow-auto" : ""}`}>
+        <div className={`card min-h-[60vh] overflow-hidden ${focus ? "!border-transparent !bg-transparent" : ""} ${mode === "split" ? "md:max-h-[calc(100vh-14rem)] md:overflow-auto" : ""}`}>
           <NoteEditor
             key={id}
             value={body}
@@ -372,6 +444,7 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
       </div>
 
       {/* footer */}
+      {!focus && (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <span>
           {words} word{words === 1 ? "" : "s"} · {Math.max(1, Math.round(words / 200))} min read
@@ -382,8 +455,9 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
           Formatting guide
         </Link>
       </div>
+      )}
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className={`grid gap-3 md:grid-cols-3 ${focus ? "hidden" : ""}`}>
         {cards.length > 0 && (
           <section className="card p-4">
             <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Flashcards</h2>
@@ -467,6 +541,36 @@ export function NotePage({ id, notes, onBack, onOpen, onTag, onStudy }: { id: st
   );
 }
 
+const addDaysKey = (day: string, n: number) => dayKey(addDays(parseDate(day), n));
+
+/** Saving, saved (and synced, when signed in), or a clear error with what to do about it. */
+function SaveState({ state, at }: { state: "saved" | "saving" | "error"; at: number | null }) {
+  const { status, user } = useSync();
+  if (state === "error")
+    return (
+      <span className="flex items-center gap-1.5 rounded-md bg-warn-soft px-2 py-1 text-xs font-medium text-warn" role="alert">
+        <NIcon d={NI.alert} className="size-3.5" />
+        Not saved in this browser (storage full?). Download a backup from Notes.
+      </span>
+    );
+  const sync = user ? ({ syncing: " · syncing", synced: " · synced", error: " · sync failed, will retry", local: "" } as const)[status] : "";
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-muted" aria-live="polite">
+      {state === "saving" ? (
+        <>
+          <span className="size-1.5 animate-pulse rounded-full bg-warn" aria-hidden /> Saving…
+        </>
+      ) : (
+        <>
+          <NIcon d={NI.check} className="size-3.5 text-ok" />
+          Saved{at ? ` ${new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : ""}
+          {sync}
+        </>
+      )}
+    </span>
+  );
+}
+
 function Tool({ label, d, onClick, extra = "" }: { label: string; d: string; onClick: () => void; extra?: string }) {
   return (
     <button type="button" title={label} aria-label={label} onMouseDown={(e) => e.preventDefault()} onClick={onClick} className={`grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg ${extra}`}>
@@ -489,8 +593,37 @@ function MetaRow({ n, set, allTags, onTag, today }: { n: NoteView; set: (p: Para
   };
   const since = daysSince(n.revisedAt, today);
   const refs = n.refs.map((r) => refView(c, r)).filter((v): v is NonNullable<typeof v> => !!v);
+  const nextLook = n.interview && n.revisedAt ? addDaysKey(n.revisedAt, 30) : null;
   return (
     <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-lg border border-line bg-panel p-0.5 text-xs" role="radiogroup" aria-label="How well do you know it">
+          {(Object.keys(STATUS_LABEL) as NoteStatus[]).map((k) => (
+            <button
+              key={k}
+              role="radio"
+              aria-checked={n.status === k}
+              onClick={() => set({ status: n.status === k ? undefined : k })}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 ${n.status === k ? `${STATUS_STYLE[k].badge} font-semibold` : "text-muted hover:text-fg"}`}
+              title={n.status === k ? "Click again to clear" : `Mark as ${STATUS_LABEL[k].toLowerCase()}`}
+            >
+              <span className={`size-1.5 rounded-full ${STATUS_STYLE[k].dot}`} aria-hidden />
+              {STATUS_LABEL[k]}
+            </button>
+          ))}
+        </div>
+        <button
+          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${since === 0 ? "border-ok/40 bg-ok-soft text-ok" : "border-line bg-panel text-muted hover:text-fg"}`}
+          onClick={() => set({ revisedAt: today, ...(n.status === "revise" ? { status: "learning" as NoteStatus } : {}) })}
+        >
+          <NIcon d={NI.check} className="size-3.5" />
+          {since === 0 ? "Revised today" : "Mark revised"}
+        </button>
+        <span className="text-xs text-muted">
+          {n.revisedAt && since > 0 ? `Last revised ${since === 1 ? "yesterday" : `${since} days ago`}` : !n.revisedAt ? "Not revised yet" : ""}
+          {nextLook && nextLook > today ? ` · Look again by ${new Date(nextLook + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}
+        </span>
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
         {n.allTags.map((t) => (
           <button key={t} onClick={() => onTag(t)} className="hover:text-accent">
@@ -503,10 +636,8 @@ function MetaRow({ n, set, allTags, onTag, today }: { n: NoteView; set: (p: Para
             {v.topic ? ` · ${v.topic.length > 28 ? v.topic.slice(0, 28) + "…" : v.topic}` : ""}
           </Link>
         ))}
-        {n.status && <span className={`rounded-md px-1.5 py-0.5 text-xs ${n.status === "revise" ? "bg-warn-soft text-warn" : n.status === "confident" ? "bg-ok-soft text-ok" : "bg-panel-2"}`}>{STATUS_LABEL[n.status]}</span>}
-        {n.revisedAt && <span className="text-xs">{since === 0 ? "Revised today" : `Revised ${since}d ago`}</span>}
         <button className="text-xs font-medium text-accent hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? "Hide details" : n.allTags.length || refs.length || n.status ? "Edit details" : "+ Tags, roadmap link, status"}
+          {open ? "Hide details" : n.allTags.length || refs.length ? "Edit tags and links" : "+ Tags, roadmap link"}
         </button>
       </div>
       {open && (
@@ -539,22 +670,6 @@ function MetaRow({ n, set, allTags, onTag, today }: { n: NoteView; set: (p: Para
             <p className="mt-1 text-xs text-muted">You can also type #tag anywhere in the note.</p>
           </div>
           <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">How well do I know it</p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <select className="input !w-auto !py-1 text-xs" value={n.status ?? ""} onChange={(e) => set({ status: (e.target.value || undefined) as NoteStatus | undefined })} aria-label="How well you know it">
-                <option value="">Not set</option>
-                {(Object.keys(STATUS_LABEL) as NoteStatus[]).map((k) => (
-                  <option key={k} value={k}>
-                    {STATUS_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-              <button className="chip !py-1.5" onClick={() => set({ revisedAt: today, ...(n.status === "revise" ? { status: "learning" as NoteStatus } : {}) })}>
-                {since === 0 ? "✓ Revised today" : "Mark revised today"}
-              </button>
-            </div>
-          </div>
-          <div className="sm:col-span-2">
             <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Roadmap</p>
             <div className="flex flex-wrap items-center gap-1.5">
               {refs.map((v) => (

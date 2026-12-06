@@ -27,13 +27,18 @@ function load() {
     /* ignore corrupt storage */
   }
 }
+let persistOk = true;
 function persist() {
   try {
     window.localStorage.setItem(LS_KEY, JSON.stringify(state));
+    persistOk = true;
   } catch {
-    /* storage may be unavailable */
+    /* storage may be unavailable or full; the notes editor reports it */
+    persistOk = false;
   }
 }
+/** False when the last write couldn't be stored in this browser (storage full or blocked). */
+export const lastWriteStored = () => persistOk;
 export function getState(): State {
   return state;
 }
