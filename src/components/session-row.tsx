@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useContent, getWeek } from "@/lib/content";
 import { keys } from "@/lib/roadmap";
-import { sessionText, type Planned, type Session } from "@/lib/sessions";
-import { CheckRow, TrackTag } from "./ui";
+import { sessionText, stepKey, type Planned, type Session } from "@/lib/sessions";
+import { setSession, setStep } from "@/lib/plan-actions";
+import { useStore } from "@/lib/store";
+import { CheckBox, CheckRow, LinkChips, TrackTag } from "./ui";
 import { Specifics } from "./week-view";
-import type { DayPlanView } from "@/lib/roadmap";
+import type { DayPlanView, LinkRef } from "@/lib/roadmap";
 
 export const hoursLabel = (h: number) => (h === 1 ? "1 h" : `${h} h`);
 
@@ -34,13 +36,45 @@ export function SessionItem({ x, actions, detail = true }: { x: Session; actions
         <span className="font-medium text-fg">{x.label}</span>
         <span>· {partHours(x)}</span>
       </div>
-      <CheckRow k={x.key} color={color} links={detail ? links : undefined}>
-        {text}
-      </CheckRow>
-      {detail && (item?.plan ?? x.plan) && <DayPlanBox plan={(item?.plan ?? x.plan)!} />}
+      {x.steps ? (
+        <SessionCheck x={x} color={color} links={detail ? links : undefined}>
+          {text}
+        </SessionCheck>
+      ) : (
+        <CheckRow k={x.key} color={color} links={detail ? links : undefined}>
+          {text}
+        </CheckRow>
+      )}
+      {detail && (item?.plan ?? x.plan) && <DayPlanBox plan={(item?.plan ?? x.plan)!} session={x.steps ? x : undefined} />}
       {detail && item && <Specifics specs={item.specs} />}
       {detail && x.track === "review" && <ReviewChecks n={x.n} />}
       {actions && <div className="ml-8 mt-1 flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** The box for a whole session that has steps: ticks it all, or unticks it and its steps. Shows steps done. */
+function SessionCheck({ x, color, links, children }: { x: Session; color: "main" | "java" | "ok"; links?: LinkRef[]; children: React.ReactNode }) {
+  const s = useStore();
+  const own = !!s.entries[x.key]?.v;
+  const n = x.steps!.length;
+  const doneSteps = x.steps!.filter((_, i) => !!s.entries[stepKey(x.key, i)]?.v).length;
+  const v = own || doneSteps === n;
+  const text = typeof children === "string" ? children : "";
+  return (
+    <div className="flex gap-3 py-1.5">
+      <CheckBox checked={v} onChange={(on) => setSession(x, on)} label={text || x.key} color={color} />
+      <div className={`min-w-0 flex-1 text-[15px] leading-relaxed ${v ? "text-muted line-through decoration-1" : ""}`}>
+        <span className="cursor-pointer" onClick={() => setSession(x, !v)}>
+          {children}
+        </span>
+        {!v && doneSteps > 0 && (
+          <span className="ml-2 whitespace-nowrap rounded-md bg-ok-soft px-1.5 py-0.5 text-xs font-medium text-ok no-underline">
+            {doneSteps} of {n} steps done
+          </span>
+        )}
+        {links && <LinkChips links={links} className="mt-1.5" />}
+      </div>
     </div>
   );
 }
@@ -75,8 +109,13 @@ function ReviewChecks({ n }: { n: number }) {
   );
 }
 
-/** The exact study list for a session: the concepts it covers, then each step with its links. Open by default. */
-export function DayPlanBox({ plan }: { plan: DayPlanView }) {
+/**
+ * The exact study list for a session: the concepts it covers, then each step with its links. Open by
+ * default. With `session`, each step has its own box, so a session can be done a step at a time.
+ */
+export function DayPlanBox({ plan, session }: { plan: DayPlanView; session?: Session | Planned }) {
+  const s = useStore();
+  const todo = session && "todo" in session && session.part ? session.todo : undefined;
   return (
     <details open className="group mb-2 min-w-0 sm:ml-8 rounded-lg bg-panel-2 px-3 py-2 text-[13px] leading-relaxed">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
@@ -91,22 +130,50 @@ export function DayPlanBox({ plan }: { plan: DayPlanView }) {
           <span className="text-muted">{plan.learn.join(" · ")}</span>
         </div>
       )}
-      <ol className="mt-2 min-w-0 list-decimal space-y-2 pl-5">
-        {plan.steps.map((s, i) => (
-          <li key={i}>
-            <span>{s.t}</span>
-            {s.links && s.links.length > 0 && (
-              <span className="mt-1 flex flex-wrap gap-1.5">
-                {s.links.map((l) => (
-                  <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="chip !bg-panel max-w-full !whitespace-normal break-words text-left">
-                    {l.label} <span className="opacity-60">↗</span>
-                  </a>
-                ))}
-              </span>
-            )}
-          </li>
-        ))}
+      <ol className={`mt-2 min-w-0 space-y-2 ${session ? "list-none pl-0" : "list-decimal pl-5"}`}>
+        {plan.steps.map((st, i) => {
+          if (!session) return <StepBody key={i} st={st} />;
+          const own = !!s.entries[session.key]?.v;
+          const on = own || !!s.entries[stepKey(session.key, i)]?.v;
+          const later = !on && todo && !todo.includes(i);
+          const h = session.steps?.[i];
+          return (
+            <li key={i} className="flex gap-2.5">
+              <CheckBox checked={on} onChange={(v) => setStep(session, i, v)} label={`Step ${i + 1}: ${st.t}`} color={session.track === "review" ? "ok" : session.track} />
+              <div className={`min-w-0 flex-1 ${on ? "text-muted line-through decoration-1" : later ? "text-muted" : ""}`}>
+                <span className="cursor-pointer" onClick={() => setStep(session, i, !on)}>
+                  <span className="mr-1 font-medium">{i + 1}.</span>
+                  {st.t}
+                </span>
+                {h !== undefined && <span className="ml-1.5 whitespace-nowrap text-xs text-muted no-underline">· {hoursLabel(h)}{later ? " · next time" : ""}</span>}
+                <StepLinks st={st} />
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </details>
+  );
+}
+
+function StepBody({ st }: { st: DayPlanView["steps"][number] }) {
+  return (
+    <li>
+      <span>{st.t}</span>
+      <StepLinks st={st} />
+    </li>
+  );
+}
+
+function StepLinks({ st }: { st: DayPlanView["steps"][number] }) {
+  if (!st.links?.length) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1.5">
+      {st.links.map((l) => (
+        <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="chip !bg-panel max-w-full !whitespace-normal break-words text-left">
+          {l.label} <span className="opacity-60">↗</span>
+        </a>
+      ))}
+    </span>
   );
 }

@@ -6,7 +6,7 @@ import { problemStats } from "@/lib/progress";
 import { useStore } from "@/lib/store";
 import { usePlan, type LivePlan } from "@/lib/use-plan";
 import { currentWeek, planLength, dayHoursKey, RHYTHM_KEY, MISS_KEY, missPolicyOf, MIN_WEEK_SESSIONS, rhythmOf, rhythmTotal, weekdayIndex, type Planned } from "@/lib/sessions";
-import { doToday, donePart, resetDay, skipDay, swapSessions, undoPart } from "@/lib/plan-actions";
+import { doToday, donePart, resetDay, skipDay, swapSessions, undoPart, undoSteps } from "@/lib/plan-actions";
 import { addDays, dayKey, fmt, parseDate } from "@/lib/schedule";
 import { dueCards } from "@/lib/quiz";
 import { contestNudge, fmtContest } from "@/lib/contest";
@@ -39,7 +39,8 @@ function Today({ live }: { live: LivePlan }) {
   const finished = plan.planned.length === 0;
   const todays = before ? [] : (plan.byDate.get(t) ?? []);
   const doneToday = plan.sessions.filter((x) => plan.doneOn.get(x.key) === t);
-  const partsToday = plan.sessions.filter((x) => !plan.doneKeys.has(x.key) && plan.partDone.get(x.key)?.d === t && plan.partDone.get(x.key)!.last > 0);
+  // Sessions with some steps or a part done today, but not finished.
+  const partsToday = plan.sessions.filter((x) => !plan.doneKeys.has(x.key) && (plan.credit.get(x.key)?.byDay.get(t) ?? 0) > 0 && !todays.some((p) => p.key === x.key));
   const upcoming = plan.planned.filter((p) => p.date > t || before);
   const nextDays = [...new Set(upcoming.map((p) => p.date))].slice(0, 3);
   const overridden = s.entries[dayHoursKey(t)]?.v !== undefined && s.entries[dayHoursKey(t)]?.v !== null;
@@ -95,7 +96,7 @@ function Today({ live }: { live: LivePlan }) {
               x={x}
               actions={
                 <>
-                  {x.part && x.part.i < x.part.of && (
+                  {x.part && x.part.i < x.part.of && !x.steps && (
                     <button className="btn !py-1 !text-[13px]" onClick={() => donePart(x, t)} title="Saves the hours you did; the rest stays on your next study day">
                       ✓ Done with this part
                     </button>
@@ -119,22 +120,32 @@ function Today({ live }: { live: LivePlan }) {
               {doneToday.map((x) => (
                 <SessionItem key={x.key} x={x} detail={false} />
               ))}
-              {partsToday.map((x) => (
-                <div key={x.key} className="flex items-center justify-between gap-3 py-2 text-[14px]">
-                  <span className="min-w-0">
-                    <span className="mr-1 text-ok">✓</span> Did {hoursLabel(plan.partDone.get(x.key)!.last)} of <b>{x.label}</b>
-                    <span className="text-muted"> · the rest is on your next study day</span>
-                  </span>
-                  <button className="shrink-0 text-xs text-muted underline hover:text-fg" onClick={() => undoPart(x, plan)}>
-                    Undo
-                  </button>
-                </div>
-              ))}
+              {partsToday.map((x) => {
+                const cr = plan.credit.get(x.key)!;
+                return (
+                  <div key={x.key} className="flex items-center justify-between gap-3 py-2 text-[14px]">
+                    <span className="min-w-0">
+                      <span className="mr-1 text-ok">✓</span> Did {hoursLabel(cr.byDay.get(t)!)} of <b>{x.label}</b>
+                      {x.steps && cr.steps.size > 0 && <span className="text-muted"> ({cr.steps.size} of {x.steps.length} steps done)</span>}
+                      <span className="text-muted">{" · the rest is on your next study day"}</span>
+                    </span>
+                    <button
+                      className="shrink-0 text-xs text-muted underline hover:text-fg"
+                      onClick={() => {
+                        undoSteps(x, t);
+                        if (plan.partDone.get(x.key)?.d === t) undoPart(x, plan);
+                      }}
+                    >
+                      Undo
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
           {plan.catchUp.size > 0 && (
             <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm">
-              Catching up {Math.round(plan.missed * 2) / 2} h missed in the last two weeks:{" "}
+              Catching up {Math.round(plan.missed * 2) / 2} h you&apos;re behind:{" "}
               {[...plan.catchUp].slice(0, 4).map(([d, hrs]) => `+${hrs} h ${d === t ? "today" : parseDate(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`).join(", ")}
               {plan.catchUp.size > 4 ? ", …" : ""}.{" "}
               <Link href="/settings#missed" className="underline">

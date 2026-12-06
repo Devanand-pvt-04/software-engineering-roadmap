@@ -2,7 +2,8 @@
 
 import { useContent } from "@/lib/content";
 import { setEntry, useSettings, useStore } from "@/lib/store";
-import { baselinePlan, CATCH_UP_WINDOW, MISS_KEY, missPolicyOf, RHYTHM_KEY, RHYTHM_PRESETS, rhythmOf, rhythmTotal, WEEKDAYS, type MissMode, type MissPolicy } from "@/lib/sessions";
+import { setRhythm } from "@/lib/plan-actions";
+import { baselinePlan, MISS_KEY, missPolicyOf, RHYTHM_PRESETS, rhythmOf, rhythmTotal, WEEKDAYS, type MissMode, type MissPolicy } from "@/lib/sessions";
 import { fmt, parseDate } from "@/lib/schedule";
 import { SectionTitle } from "./ui";
 
@@ -17,7 +18,7 @@ export function RhythmEditor({ bare = false }: { bare?: boolean }) {
   const set = (i: number, v: number) => {
     const next = [...r];
     next[i] = Math.max(0, Math.min(12, Math.round(v * 2) / 2));
-    if (next.some((x) => x > 0)) setEntry(RHYTHM_KEY, next);
+    if (next.some((x) => x > 0)) setRhythm(next);
   };
   const toggle = (i: number) => set(i, r[i] > 0 ? 0 : i >= 5 ? 4 : 1.5);
   const base = baselinePlan(c, s, cfg.start);
@@ -54,7 +55,7 @@ export function RhythmEditor({ bare = false }: { bare?: boolean }) {
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <span className="mr-1 text-xs text-muted">Presets:</span>
         {RHYTHM_PRESETS.map((p) => (
-          <button key={p.id} className={`chip !px-2.5 !py-1 ${same(r, p.hours) ? "!border-accent !text-accent" : ""}`} onClick={() => setEntry(RHYTHM_KEY, p.hours)} title={p.note}>
+          <button key={p.id} className={`chip !px-2.5 !py-1 ${same(r, p.hours) ? "!border-accent !text-accent" : ""}`} onClick={() => setRhythm(p.hours)} title={p.note}>
             {p.name}
           </button>
         ))}
@@ -132,7 +133,7 @@ export function MissEditor({ bare = false }: { bare?: boolean }) {
           </label>
         </div>
       )}
-      <p className="mt-3 text-xs text-muted">Only the last {CATCH_UP_WINDOW} days are caught up. Anything older just pushes the plan back, so you never face a mountain.</p>
+      <p className="mt-3 text-xs text-muted">Everything you&apos;re behind counts, however long ago it was, and only the steps you didn&apos;t finish are moved. The extra a day is capped, so a big gap is caught up over more days rather than in one go.</p>
     </>
   );
   if (bare) return body;

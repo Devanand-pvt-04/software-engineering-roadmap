@@ -6,6 +6,7 @@ import { useStore } from "@/lib/store";
 import type { LivePlan } from "@/lib/use-plan";
 import {
   dayHoursKey,
+  rhythmHistory,
   rhythmOf,
   weekdayIndex,
   type Planned,
@@ -14,7 +15,8 @@ import {
 import { addDays, dayKey, parseDate } from "@/lib/schedule";
 import { partHours } from "./session-row";
 
-type Item = { x: Session | Planned; done: boolean };
+/** `some`: only part of the session was done that day (some steps, or a part). */
+type Item = { x: Session | Planned; done: boolean; some?: boolean };
 
 const trackText = (t: Session["track"]) =>
   t === "main" ? "text-main" : t === "java" ? "text-java" : "text-ok";
@@ -35,17 +37,19 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
   const { plan, today } = live;
   const t = dayKey(today);
   const rhythm = rhythmOf(s);
+  const rhythmAt = useMemo(() => rhythmHistory(s), [s]);
 
   // Every day that has something: done sessions and parts on their day, planned ones on theirs.
   const byDay = useMemo(() => {
     const m = new Map<string, Item[]>();
     const add = (d: string, it: Item) => m.set(d, [...(m.get(d) ?? []), it]);
+    // Each day gets the hours done on it: steps, parts, and the rest on the day a session was finished.
     for (const x of plan.sessions) {
-      const d = plan.doneOn.get(x.key);
-      if (d) add(d, { x, done: true });
-      const pd = plan.partDone.get(x.key);
-      if (!d && pd && pd.last > 0)
-        add(pd.d, { x: { ...x, hours: pd.last }, done: true });
+      const cr = plan.credit.get(x.key);
+      if (!cr) continue;
+      const days = [...cr.byDay].sort(([a], [b]) => (a < b ? -1 : 1));
+      for (const [d, h] of days)
+        add(d, { x: days.length === 1 && cr.done ? x : { ...x, hours: h }, done: true, some: !(cr.done && d === cr.doneOn) });
     }
     for (const p of plan.planned) add(p.date, { x: p, done: false });
     return m;
@@ -85,7 +89,7 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
 
   const studyHours = (d: string) => {
     const v = s.entries[dayHoursKey(d)]?.v;
-    return typeof v === "number" ? v : rhythm[weekdayIndex(parseDate(d))];
+    return typeof v === "number" ? v : (d < t ? rhythmAt(d) : rhythm)[weekdayIndex(parseDate(d))];
   };
   const missed = (d: string) =>
     d < t && d >= live.start && studyHours(d) > 0 && !byDay.get(d)?.length;
@@ -250,7 +254,7 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
         </div>
         {selItems.length ? (
           selItems.map((i) => (
-            <div key={`${i.x.key}${i.done}`} className="py-1 text-[14px]">
+            <div key={`${i.x.key}${i.done}${i.some}`} className="py-1 text-[14px]">
               <Link
                 href={href(i.x)}
                 className={`mr-2 text-xs font-semibold ${trackText(i.x.track)}`}
@@ -259,7 +263,7 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
               </Link>
               {i.x.label} <span className="text-muted">· {partHours(i.x)}</span>
               {i.done && (
-                <span className="ml-2 text-xs font-semibold text-ok">Done</span>
+                <span className="ml-2 text-xs font-semibold text-ok">{i.some ? "Did part" : "Done"}</span>
               )}
             </div>
           ))

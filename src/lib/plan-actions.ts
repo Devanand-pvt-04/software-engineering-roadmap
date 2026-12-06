@@ -1,8 +1,9 @@
 "use client";
 // Edits to the live plan. Each one writes a few small entries (session order, hours for a date),
 // so it syncs like any tick and can be undone by writing the old value back.
-import { getState, setEntry } from "./store";
-import { dayHoursKey, orderKey, partKey, rhythmOf, weekdayIndex, type PartDone, type Plan, type Planned, type Session } from "./sessions";
+import { getState, setEntries, setEntry } from "./store";
+import { entryDay } from "./day";
+import { dayHoursKey, orderKey, partKey, rhythmChange, rhythmOf, stepKey, weekdayIndex, type PartDone, type Plan, type Planned, type Rhythm, type Session } from "./sessions";
 import { dayKey, parseDate } from "./schedule";
 
 const orderOf = (x: Session) => {
@@ -46,12 +47,18 @@ export function resetDay(date: string) {
   setEntry(dayHoursKey(date), null);
 }
 
+/** Change the weekly rhythm from today on; past days keep the rhythm they had. */
+export function setRhythm(next: Rhythm, today: Date = new Date()) {
+  setEntries(rhythmChange(getState(), next, dayKey(today)));
+}
+
 /** Finished today's part of a session split over several days: the rest is planned from the next study day. */
 export function donePart(x: Planned, date: string) {
   const v = getState().entries[partKey(x.key)]?.v as PartDone | null | undefined;
   const prev = v && typeof v.h === "number" ? v : null;
   const last = (prev?.d === date ? prev.last : 0) + x.hours;
-  setEntry(partKey(x.key), { h: (prev?.h ?? 0) + x.hours, d: date, last } satisfies PartDone);
+  const days = { ...(prev?.days ?? (prev ? { [prev.d]: prev.last } : {})), [date]: last };
+  setEntry(partKey(x.key), { h: (prev?.h ?? 0) + x.hours, d: date, last, days } satisfies PartDone);
 }
 
 /** Take back the part(s) marked done today. */
@@ -59,5 +66,47 @@ export function undoPart(x: Session, plan: Plan) {
   const pd = plan.partDone.get(x.key);
   if (!pd) return;
   const h = pd.h - pd.last;
-  setEntry(partKey(x.key), h > 0.01 ? ({ h, d: pd.d, last: 0 } satisfies PartDone) : null);
+  const days = { ...pd.days };
+  delete days[pd.d];
+  setEntry(partKey(x.key), h > 0.01 ? ({ h, d: pd.d, last: 0, days } satisfies PartDone) : null);
+}
+
+/**
+ * Tick or untick one step of a session. Ticking the last step ticks the session; unticking a step of a
+ * done session unticks the session but keeps its other steps ticked, on the day the session was done.
+ */
+export function setStep(x: Session, i: number, on: boolean) {
+  const s = getState();
+  const n = x.steps?.length ?? 0;
+  const own = s.entries[x.key];
+  const ticked = (j: number) => !!s.entries[stepKey(x.key, j)]?.v;
+  const list: { key: string; v: unknown }[] = [];
+  if (on) {
+    list.push({ key: stepKey(x.key, i), v: true });
+    if (!own?.v && Array.from({ length: n }, (_, j) => j === i || ticked(j)).every(Boolean)) list.push({ key: x.key, v: true });
+  } else {
+    if (own?.v) {
+      list.push({ key: x.key, v: null });
+      const day = entryDay(own);
+      for (let j = 0; j < n; j++) if (j !== i && !ticked(j)) list.push({ key: stepKey(x.key, j), v: day });
+    }
+    list.push({ key: stepKey(x.key, i), v: null });
+  }
+  setEntries(list);
+}
+
+/** Tick or untick a whole session. Unticking also clears its steps, so it's fully back on the plan. */
+export function setSession(x: Session, on: boolean) {
+  if (on) return setEntry(x.key, true);
+  setEntries([{ key: x.key, v: null }, ...(x.steps ?? []).map((_, j) => ({ key: stepKey(x.key, j), v: null }))]);
+}
+
+/** Take back the steps of a session ticked on a date. */
+export function undoSteps(x: Session, date: string) {
+  const s = getState();
+  const list = (x.steps ?? [])
+    .map((_, j) => stepKey(x.key, j))
+    .filter((k) => s.entries[k]?.v && entryDay(s.entries[k]!) === date)
+    .map((k) => ({ key: k, v: null }));
+  if (list.length) setEntries(list);
 }
