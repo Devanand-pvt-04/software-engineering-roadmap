@@ -221,3 +221,15 @@ export async function putImage(id: string, dataUrl: string) {
   await tx("assets", "readwrite", (s) => s.put(row));
   void upload(row);
 }
+
+/** Drops this browser's images and note history, and (when signed in) the uploaded images too. */
+export async function clearAssets(): Promise<void> {
+  if (signedIn) await fetch("/api/assets", { method: "DELETE" }).catch(() => undefined);
+  const open = await dbp?.catch(() => null);
+  open?.close();
+  dbp = null;
+  await new Promise<void>((res) => {
+    const r = indexedDB.deleteDatabase(DB);
+    r.onsuccess = r.onerror = r.onblocked = () => res();
+  });
+}

@@ -1,16 +1,21 @@
 "use client";
 
-import { useMemo } from "react";
 import { useContent, type ClientContent } from "../content";
+import type { State } from "../merge";
 import { getState, setEntry, useStore } from "../store";
 import { extractCards, isDue, type CardRec } from "./cards";
 import { allNotes, blankNote, cardKey, getNote, newId, noteKey, sketchKey, toNote, type Note, type NoteView } from "./model";
 import type { Sketch } from "./sketch";
 
+// One list per store state, shared by every component that asks (the plan shows note counts on many rows).
+let last: { s: State; c: ClientContent; list: NoteView[] } | null = null;
+function notesOf(s: State, c: ClientContent): NoteView[] {
+  if (last?.s !== s || last.c !== c) last = { s, c, list: allNotes(s, c) };
+  return last.list;
+}
+
 export function useNotes(): NoteView[] {
-  const s = useStore();
-  const c = useContent();
-  return useMemo(() => allNotes(s, c), [s, c]);
+  return notesOf(useStore(), useContent());
 }
 
 export function createNote(partial: Partial<Note> = {}): string {

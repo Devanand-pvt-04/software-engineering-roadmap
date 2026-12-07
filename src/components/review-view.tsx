@@ -47,7 +47,7 @@ export function ReviewView() {
               {fc.due} due · {fc.fresh} new · from your notes
             </span>
           </span>
-          <span className="btn btn-primary !py-1.5 text-[13px]">Study</span>
+          <span className="btn btn-primary py-1.5 text-[13px]">Study</span>
         </Link>
       )}
       {due.length === 0 ? (

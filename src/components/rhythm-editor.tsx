@@ -44,7 +44,7 @@ export function RhythmEditor({ bare = false }: { bare?: boolean }) {
               max={12}
               step={0.5}
               inputMode="decimal"
-              className={`input !px-1 text-center tabular-nums ${r[i] > 0 ? "" : "opacity-50"}`}
+              className={`input px-1 text-center tabular-nums ${r[i] > 0 ? "" : "opacity-50"}`}
               value={r[i]}
               onChange={(e) => set(i, Number(e.target.value) || 0)}
               aria-label={`Hours on ${d}`}
@@ -55,7 +55,7 @@ export function RhythmEditor({ bare = false }: { bare?: boolean }) {
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <span className="mr-1 text-xs text-muted">Presets:</span>
         {RHYTHM_PRESETS.map((p) => (
-          <button key={p.id} className={`chip !px-2.5 !py-1 ${same(r, p.hours) ? "!border-accent !text-accent" : ""}`} onClick={() => setRhythm(p.hours)} title={p.note}>
+          <button key={p.id} className={`chip px-2.5 py-1 ${same(r, p.hours) ? "border-accent text-accent" : ""}`} onClick={() => setRhythm(p.hours)} title={p.note}>
             {p.name}
           </button>
         ))}
@@ -116,7 +116,7 @@ export function MissEditor({ bare = false }: { bare?: boolean }) {
                     type="button"
                     aria-pressed={p.days.includes(i)}
                     onClick={() => save({ days: p.days.includes(i) ? p.days.filter((x) => x !== i) : [...p.days, i].sort() })}
-                    className={`chip !px-2.5 !py-1 ${p.days.includes(i) ? "!border-accent !text-accent" : ""}`}
+                    className={`chip px-2.5 py-1 ${p.days.includes(i) ? "border-accent text-accent" : ""}`}
                   >
                     {d}
                   </button>

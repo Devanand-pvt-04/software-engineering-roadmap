@@ -8,6 +8,7 @@ import { setSession, setStep } from "@/lib/plan-actions";
 import { useStore } from "@/lib/store";
 import { CheckBox, CheckRow, LinkChips, TrackTag } from "./ui";
 import { Specifics } from "./week-view";
+import { ItemNotes } from "./notes/item-notes";
 import type { DayPlanView, LinkRef } from "@/lib/roadmap";
 
 export const hoursLabel = (h: number) => (h === 1 ? "1 h" : `${h} h`);
@@ -45,6 +46,7 @@ export function SessionItem({ x, actions, detail = true }: { x: Session; actions
           {text}
         </CheckRow>
       )}
+      {x.track !== "review" && !x.steps && <ItemNotes itemRef={x.key} className="ml-8" />}
       {detail && (item?.plan ?? x.plan) && <DayPlanBox plan={(item?.plan ?? x.plan)!} session={x.steps ? x : undefined} />}
       {detail && item && <Specifics specs={item.specs} />}
       {detail && x.track === "review" && <ReviewChecks n={x.n} />}
@@ -147,6 +149,7 @@ export function DayPlanBox({ plan, session }: { plan: DayPlanView; session?: Ses
                 </span>
                 {h !== undefined && <span className="ml-1.5 whitespace-nowrap text-xs text-muted no-underline">· {hoursLabel(h)}{later ? " · next time" : ""}</span>}
                 <StepLinks st={st} />
+                <ItemNotes itemRef={stepKey(session.key, i)} className="mt-0.5" />
               </div>
             </li>
           );
@@ -170,7 +173,7 @@ function StepLinks({ st }: { st: DayPlanView["steps"][number] }) {
   return (
     <span className="mt-1 flex flex-wrap gap-1.5">
       {st.links.map((l) => (
-        <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="chip !bg-panel max-w-full !whitespace-normal break-words text-left">
+        <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="chip bg-panel max-w-full whitespace-normal break-words text-left">
           {l.label} <span className="opacity-60">↗</span>
         </a>
       ))}

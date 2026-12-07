@@ -162,7 +162,7 @@ export function ProblemsView() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
-            <button key={f.v} onClick={() => setFilter(f.v)} className={`chip ${filter === f.v ? "!border-accent !text-accent" : ""}`}>
+            <button key={f.v} onClick={() => setFilter(f.v)} className={`chip ${filter === f.v ? "border-accent text-accent" : ""}`}>
               {f.label}
               {h && f.count !== undefined && <span className="text-muted">{f.count}</span>}
             </button>

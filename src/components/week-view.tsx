@@ -342,7 +342,7 @@ export function Specifics({ specs }: { specs: SpecView[] }) {
                 </span>
               )}
               {s.links.map((l) => (
-                <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="chip !bg-panel">
+                <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="chip bg-panel">
                   {l.label} <span className="opacity-60">↗</span>
                 </a>
               ))}

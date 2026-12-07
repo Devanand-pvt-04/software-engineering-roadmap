@@ -80,7 +80,7 @@ export function Flashcards({ notes, title, onClose, onOpenNote }: { notes: NoteV
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <label className="flex items-center gap-1.5 text-muted">
             New per session
-            <select className="input !w-auto !py-1" value={newLimit} onChange={(e) => (setNewLimit(Number(e.target.value)), setQueue(null))}>
+            <select className="input w-auto py-1" value={newLimit} onChange={(e) => (setNewLimit(Number(e.target.value)), setQueue(null))}>
               {[0, 10, 20, 50, 1000].map((n) => (
                 <option key={n} value={n}>
                   {n === 1000 ? "All" : n}
@@ -88,7 +88,7 @@ export function Flashcards({ notes, title, onClose, onOpenNote }: { notes: NoteV
               ))}
             </select>
           </label>
-          <button className={`chip !py-1.5 ${cram ? "!border-accent !text-accent" : ""}`} onClick={() => (setCram(!cram), setQueue(null), setDone(0))} title="Go through every card without changing the schedule">
+          <button className={`chip py-1.5 ${cram ? "border-accent text-accent" : ""}`} onClick={() => (setCram(!cram), setQueue(null), setDone(0))} title="Go through every card without changing the schedule">
             {cram ? "Practice mode on" : "Practice all"}
           </button>
         </div>
@@ -123,7 +123,7 @@ export function Flashcards({ notes, title, onClose, onOpenNote }: { notes: NoteV
           {shown ? (
             <div className="grid grid-cols-4 gap-2">
               {GRADES.map((x, i) => (
-                <button key={x.g} className={`btn flex-col justify-center !gap-0 !py-2 ${x.cls}`} onClick={() => answer(x.g)}>
+                <button key={x.g} className={`btn flex-col justify-center gap-0 py-2 ${x.cls}`} onClick={() => answer(x.g)}>
                   <span>{x.label}</span>
                   <span className="text-[11px] font-normal opacity-70">
                     {cram ? `key ${i + 1}` : pv![x.g]}
@@ -132,7 +132,7 @@ export function Flashcards({ notes, title, onClose, onOpenNote }: { notes: NoteV
               ))}
             </div>
           ) : (
-            <button className="btn btn-primary w-full justify-center !py-3" onClick={() => setShown(true)}>
+            <button className="btn btn-primary w-full justify-center py-3" onClick={() => setShown(true)}>
               Show answer <span className="text-xs opacity-70">(space)</span>
             </button>
           )}

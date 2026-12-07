@@ -2,7 +2,7 @@
 
 import { useRef, useState, useSyncExternalStore } from "react";
 import { APP_SLUG } from "@/lib/brand";
-import { clearAll, getState, replaceState, useHydrated, useSettings, useSync } from "@/lib/store";
+import { LS_KEY, clearAll, keptOnReset, getState, replaceState, useHydrated, useSettings, useSync } from "@/lib/store";
 import { mergeState, type State } from "@/lib/merge";
 import { fmt, parseDate } from "@/lib/schedule";
 import { MissEditor, RhythmEditor } from "./rhythm-editor";
@@ -10,6 +10,7 @@ import { StartPicker } from "./start-picker";
 import { useContent } from "@/lib/content";
 import { download, notesMarkdown } from "@/lib/notes-export";
 import { dayKey } from "@/lib/schedule";
+import { clearAssets } from "@/lib/notes/assets";
 import { SectionTitle } from "./ui";
 import { signInGitHub, signOutAction } from "@/app/actions";
 
@@ -40,13 +41,22 @@ function useTheme(): [string, (t: string) => void] {
 export function SettingsView() {
   const cfg = useSettings();
   const content = useContent();
-  const backup = true;
   const h = useHydrated();
   const sync = useSync();
   const [theme, setTheme] = useTheme();
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
-  const [confirmReset, setConfirmReset] = useState(false);
+  const where = sync.user ? " here and in your synced copy, so every signed-in device resets too" : " in this browser";
+  // The synced copy, so keys this browser has never seen are cleared as well.
+  const syncedCopy = async (): Promise<State | undefined> => {
+    if (!sync.user) return undefined;
+    try {
+      const res = await fetch("/api/progress");
+      return res.ok ? ((await res.json()) as State) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(getState(), null, 1)], { type: "application/json" });
@@ -121,7 +131,7 @@ export function SettingsView() {
         <SectionTitle>Appearance</SectionTitle>
         <div className="flex gap-1.5" role="radiogroup" aria-label="Theme">
           {["system", "light", "dark"].map((t) => (
-            <button key={t} role="radio" aria-checked={theme === t} onClick={() => setTheme(t)} className={`chip !px-3 !py-2 capitalize ${theme === t ? "!border-accent !text-accent" : ""}`}>
+            <button key={t} role="radio" aria-checked={theme === t} onClick={() => setTheme(t)} className={`chip px-3 py-2 capitalize ${theme === t ? "border-accent text-accent" : ""}`}>
               {t}
             </button>
           ))}
@@ -129,8 +139,7 @@ export function SettingsView() {
       </section>
 
       <section className="card p-5">
-        <SectionTitle>{backup ? "Backup" : "Reset"}</SectionTitle>
-        {backup && (
+        <SectionTitle>Backup</SectionTitle>
         <div className="flex flex-wrap gap-2">
           <button className="btn" onClick={exportJson}>
             Export progress (JSON)
@@ -143,43 +152,67 @@ export function SettingsView() {
           </button>
           <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
         </div>
-        )}
         {msg && <p className="mt-2 text-sm text-muted">{msg}</p>}
-        <div className={backup ? "mt-6 border-t border-line pt-4" : ""}>
-          {!confirmReset ? (
-            <button className="text-sm text-danger hover:underline" onClick={() => setConfirmReset(true)}>
-              Reset all progress…
-            </button>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span>
-                This clears ticks, quiz marks, notes, problems and your start date{sync.user ? " here and in your synced copy, so every signed-in device resets too" : " in this browser"}. Export first if unsure.
-              </span>
-              <button
-                className="btn !border-danger !text-danger"
-                onClick={async () => {
-                  let remote: State | undefined;
-                  if (sync.user) {
-                    try {
-                      const res = await fetch("/api/progress");
-                      if (res.ok) remote = (await res.json()) as State;
-                    } catch {}
-                  }
-                  clearAll(remote);
-                  if (sync.user) sync.syncNow();
-                  setConfirmReset(false);
-                  setMsg(sync.user ? "All progress cleared, including your synced copy." : "All progress cleared.");
-                }}
-              >
-                Yes, reset
-              </button>
-              <button className="btn" onClick={() => setConfirmReset(false)}>
-                Cancel
-              </button>
-            </div>
-          )}
+        <div className="mt-6 space-y-3 border-t border-line pt-4">
+          <DangerAction
+            label="Reset progress"
+            what={`Clears ticks, quiz marks, problems and your start date${where}. Your notes, flashcards, journals and study rhythm stay.`}
+            confirm="Yes, reset progress"
+            run={async () => {
+              clearAll(await syncedCopy(), keptOnReset);
+              if (sync.user) sync.syncNow();
+              setMsg(sync.user ? "Progress reset, including your synced copy." : "Progress reset.");
+            }}
+          />
+          <DangerAction
+            label="Clear all data"
+            what={`Deletes everything${where}: progress, notes, flashcards, journals, settings, images and note history, plus this device's preferences such as the theme.${sync.user ? " You stay signed in." : ""}`}
+            confirm="Yes, clear everything"
+            run={async () => {
+              clearAll(await syncedCopy());
+              if (sync.user) await sync.syncNow();
+              await clearAssets();
+              for (const k of Object.keys(localStorage)) if (k.startsWith("ztd:") && k !== LS_KEY) localStorage.removeItem(k);
+              // Start fresh, with the theme and every other device preference back to its default.
+              window.location.reload();
+            }}
+          />
         </div>
       </section>
+    </div>
+  );
+}
+
+/** A destructive button that asks once, inline, before it runs. */
+function DangerAction({ label, what, confirm, run }: { label: string; what: string; confirm: string; run: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!asking)
+    return (
+      <button className="block text-sm text-danger hover:underline" onClick={() => setAsking(true)}>
+        {label}…
+      </button>
+    );
+  return (
+    <div className="space-y-2 rounded-lg border border-danger/40 p-3 text-sm">
+      <p>{what} Export first if unsure.</p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          className="btn border-danger text-danger"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await run();
+            setBusy(false);
+            setAsking(false);
+          }}
+        >
+          {busy ? "Working…" : confirm}
+        </button>
+        <button className="btn" onClick={() => setAsking(false)}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

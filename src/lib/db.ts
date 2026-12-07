@@ -97,3 +97,14 @@ export const writeProgress = (userId: string, data: unknown) => kvSet("progress"
 /** A note image as a data: URL. */
 export const readAsset = (userId: string, id: string) => kvGet<{ url: string }>("assets", `${userId}:${id}`);
 export const writeAsset = (userId: string, id: string, url: string) => kvSet("assets", `${userId}:${id}`, { url });
+/** Every note image a person uploaded. */
+export async function deleteAssets(userId: string): Promise<void> {
+  const prefix = `${userId}:`;
+  if (LOCAL_DB) {
+    const d = await readLocal();
+    for (const k of Object.keys(d.assets)) if (k.startsWith(prefix)) delete d.assets[k];
+    return writeLocal(d);
+  }
+  await ensureTables();
+  await sql().query(`DELETE FROM assets WHERE LEFT(id, LENGTH($1)) = $1`, [prefix]);
+}

@@ -106,7 +106,7 @@ export function SearchView({ initial }: { initial: string }) {
         </p>
       </header>
       <input
-        className="input !py-3 !text-base"
+        className="input py-3 text-base"
         autoFocus
         value={q}
         onChange={(e) => update(e.target.value)}
