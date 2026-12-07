@@ -178,7 +178,7 @@ export function SketchPad({ initial, onSave, onClose }: { initial?: Sketch | nul
             </button>
           ))}
           {(tool === "rect" || tool === "ellipse") && (
-            <button type="button" onClick={() => setFill(!fill)} aria-pressed={fill} className={`chip ml-1 ${fill ? "!border-accent !text-accent" : ""}`}>
+            <button type="button" onClick={() => setFill(!fill)} aria-pressed={fill} className={`chip ml-1 ${fill ? "border-accent text-accent" : ""}`}>
               Fill
             </button>
           )}
@@ -190,7 +190,7 @@ export function SketchPad({ initial, onSave, onClose }: { initial?: Sketch | nul
         <button type="button" onClick={redo} disabled={!future.length} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-40" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
           <Ico d="M12 5l4 4-4 4M16 9H8a4 4 0 000 8h2" />
         </button>
-        <select className="input !w-auto !py-1 text-[13px]" value={sk.bg} onChange={(e) => setSk({ ...sk, bg: e.target.value as Sketch["bg"] })} aria-label="Paper">
+        <select className="input w-auto py-1 text-[13px]" value={sk.bg} onChange={(e) => setSk({ ...sk, bg: e.target.value as Sketch["bg"] })} aria-label="Paper">
           {BGS.map((b) => (
             <option key={b} value={b}>
               {b === "plain" ? "Plain paper" : b === "grid" ? "Grid paper" : b === "dots" ? "Dot paper" : "Lined paper"}
@@ -231,7 +231,7 @@ export function SketchPad({ initial, onSave, onClose }: { initial?: Sketch | nul
           {text && (
             <input
               autoFocus
-              className="input absolute !w-56 !py-1"
+              className="input absolute w-56 py-1"
               style={{ left: text.sx, top: text.sy }}
               value={text.v}
               placeholder="Type, then Enter"

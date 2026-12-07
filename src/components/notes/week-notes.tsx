@@ -7,7 +7,8 @@ import { useContent } from "@/lib/content";
 import { getState, useStore } from "@/lib/store";
 import type { Track, Week } from "@/lib/roadmap";
 import { saveImage } from "@/lib/notes/assets";
-import { displayTitle, getNote, noteHref, notesForWeek, weekNoteId, weekNoteTitle } from "@/lib/notes/model";
+import { displayTitle, getNote, noteHref, weekNoteId, weekNoteTitle } from "@/lib/notes/model";
+import { notesForWeek } from "@/lib/notes/links";
 import { createNote, updateNote, useNotes } from "@/lib/notes/use-notes";
 import { toggleTask } from "@/lib/notes/render";
 import { NoteEditor } from "./editor";
@@ -46,7 +47,7 @@ export function WeekNotes({ track, w, placeholder }: { track: Track; w: Week; pl
     timer.current = setTimeout(flush, 600);
   };
 
-  const others = notesForWeek(notes, track, w.id).filter((n) => n.id !== id);
+  const others = notesForWeek(c, notes, track, w.id).filter((n) => n.id !== id);
   const titles = useCallback(() => notes.filter((n) => !n.deleted).map(displayTitle), [notes]);
   const tags = useCallback(() => [...new Set(notes.flatMap((n) => n.allTags))], [notes]);
   const onFiles = useCallback(async (files: File[]) => {
@@ -66,11 +67,11 @@ export function WeekNotes({ track, w, placeholder }: { track: Track; w: Week; pl
           ))}
         </div>
         <div className="flex flex-wrap gap-1.5 text-xs">
-          <Link href={noteHref(id)} onClick={flush} className="chip !py-1.5">
+          <Link href={noteHref(id)} onClick={flush} className="chip py-1.5">
             Open full editor
           </Link>
           <button
-            className="chip !py-1.5"
+            className="chip py-1.5"
             onClick={() => {
               const nid = createNote({ refs: [`${track}:${w.id}`], tags: [] });
               router.push(noteHref(nid));

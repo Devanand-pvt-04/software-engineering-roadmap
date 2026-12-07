@@ -115,7 +115,7 @@ export function PlanView() {
                     key={v}
                     role="tab"
                     aria-selected={view === v}
-                    className={`chip !py-0.5 ${view === v ? "!border-accent !text-accent" : ""}`}
+                    className={`chip py-0.5 ${view === v ? "border-accent text-accent" : ""}`}
                     onClick={() => setView(v)}
                   >
                     {v === "calendar" ? "Calendar" : "List"}
@@ -142,7 +142,7 @@ export function PlanView() {
                 {[7, 14, 28].map((d) => (
                   <button
                     key={d}
-                    className={`chip !py-0.5 ${days === d ? "!border-accent !text-accent" : ""}`}
+                    className={`chip py-0.5 ${days === d ? "border-accent text-accent" : ""}`}
                     onClick={() => setDays(d)}
                   >
                     {d / 7} wk

@@ -6,7 +6,7 @@ import { dayKey } from "./schedule";
 import { mergeState, emptyState, type Entry, type State } from "./merge";
 import { setAssetSync } from "./notes/assets";
 
-const LS_KEY = "ztd:v1";
+export const LS_KEY = "ztd:v1";
 
 // ---------- module-level store ----------
 let state: State = emptyState();
@@ -65,21 +65,26 @@ export function setEntries(list: { key: string; v: unknown; t?: number }[]) {
   replaceState({ ...state, entries });
 }
 /**
- * Clear every saved entry: ticks, quiz marks, notes, problems, settings. Each key becomes an empty
- * entry with a fresh timestamp rather than disappearing, so the cleared value wins the last-writer-wins
- * merge against the synced copy and other devices instead of being merged back in.
- * Pass the synced copy as `also` so keys this browser has never seen are cleared too.
+ * Clear saved entries. Each cleared key becomes an empty entry with a fresh timestamp rather than
+ * disappearing, so the cleared value wins the last-writer-wins merge against the synced copy and other
+ * devices instead of being merged back in. Pass the synced copy as `also` so keys this browser has never
+ * seen are cleared too, and `keep` to leave some keys alone.
  */
-export function clearAll(also?: State) {
+export function clearAll(also?: State, keep: (key: string) => boolean = () => false) {
   load();
   // Newer than every entry on either side, so the reset wins even over an entry stamped in the
   // future (a device with its clock ahead, or a back-dated tick that landed after today).
   let t = Date.now();
   for (const e of [...Object.values(state.entries), ...Object.values(also?.entries ?? {})]) if (e.t >= t) t = e.t + 1;
   const entries: Record<string, Entry> = {};
-  for (const k of new Set([...Object.keys(state.entries), ...Object.keys(also?.entries ?? {})])) entries[k] = { v: null, t };
+  for (const k of new Set([...Object.keys(state.entries), ...Object.keys(also?.entries ?? {})])) entries[k] = keep(k) ? (state.entries[k] ?? also!.entries[k]) : { v: null, t };
   replaceState({ version: 1, entries });
 }
+
+/** What "Reset progress" leaves alone: notes, flashcard schedules, journals and study-rhythm settings. */
+const KEPT_ON_RESET = /^(nb|nt|sk|fc|log|url|rh):|^cfg:(rhythm|miss)$/;
+export const keptOnReset = (key: string) => KEPT_ON_RESET.test(key);
+
 function subscribe(l: () => void) {
   load();
   listeners.add(l);
@@ -164,9 +169,9 @@ interface SyncCtx {
   user: { name?: string | null; image?: string | null } | null;
   authEnabled: boolean;
   lastSynced: number | null;
-  syncNow: () => void;
+  syncNow: () => Promise<void>;
 }
-const Ctx = createContext<SyncCtx>({ status: "local", user: null, authEnabled: false, lastSynced: null, syncNow: () => {} });
+const Ctx = createContext<SyncCtx>({ status: "local", user: null, authEnabled: false, lastSynced: null, syncNow: async () => {} });
 export const useSync = () => useContext(Ctx);
 
 export function SyncProvider({ children }: { children: React.ReactNode }) {

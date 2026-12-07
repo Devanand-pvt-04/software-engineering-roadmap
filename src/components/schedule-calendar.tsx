@@ -112,7 +112,7 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
     <div>
       <div className="mb-3 flex items-center justify-between gap-2">
         <button
-          className="btn !px-2.5 !py-1"
+          className="btn px-2.5 py-1"
           onClick={() => go(-1)}
           disabled={!canPrev}
           aria-label="Previous month"
@@ -132,7 +132,7 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
           </div>
         </div>
         <button
-          className="btn !px-2.5 !py-1"
+          className="btn px-2.5 py-1"
           onClick={() => go(1)}
           disabled={!canNext}
           aria-label="Next month"

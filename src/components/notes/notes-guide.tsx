@@ -104,7 +104,7 @@ ${F}`,
   },
   {
     title: "Links and tags",
-    text: "[[Note title]] links to another note (type [[ for suggestions); the other note lists it under Linked from. #tags group notes and can be filtered on the Notes page. Link a note to a roadmap week or topic with + Link to roadmap.",
+    text: "[[Note title]] links to another note (type [[ for suggestions). #tags in the text are searchable on the Notes page. To tie a note to the plan, use + Link to the plan under the title and tick any steps, from any week of either track; it is optional.",
     src: `See [[Hash maps]] and [[Binary search|my binary search note]].
 
 #dsa #arrays`,
@@ -158,7 +158,6 @@ export function NotesGuide() {
           <li>Alt/⌥ ↑ / ↓ · move the line or selected lines up or down</li>
           <li>Ctrl Shift [ / ] (⌘⌥ [ / ] on Mac) · fold / unfold the section under the cursor, or use the arrow beside a heading</li>
           <li>Select text · a formatting bar appears above it</li>
-          <li>M↓ in the toolbar · show or hide Markdown symbols while writing</li>
           <li>/ at the start of a line · insert menu</li>
           <li>[[ · link a note · # · tag</li>
         </ul>

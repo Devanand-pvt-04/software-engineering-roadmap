@@ -13,13 +13,12 @@ export interface Note {
   body: string;
   /** Tags set on the note. Tags written as #tag in the body are added to these when read. */
   tags: string[];
-  /** Roadmap links: "<track>:<weekId>" or "<track>:<weekId>:<topicIndex>". */
+  /** Optional links to the plan: item progress keys, or (older notes) "<track>:<weekId>[:<topicIndex>]". See links.ts. */
   refs: string[];
+  // Set by earlier versions of the notebook. No longer shown, but kept so exports and syncs carry them.
   pinned?: boolean;
-  /** In the interview pack. */
   interview?: boolean;
   status?: NoteStatus;
-  /** yyyy-mm-dd of the last time it was revised. */
   revisedAt?: string;
   created: number;
   updated: number;
@@ -49,14 +48,14 @@ const FENCE_RE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1\s*$/gm;
 const INLINE_CODE_RE = /`[^`\n]+`/g;
 
 /** Body with code removed, so #include or #define inside code aren't read as tags. */
-export const stripCode = (body: string) => body.replace(FENCE_RE, "").replace(INLINE_CODE_RE, "");
+const stripCode = (body: string) => body.replace(FENCE_RE, "").replace(INLINE_CODE_RE, "");
 
-export function bodyTags(body: string): string[] {
+function bodyTags(body: string): string[] {
   const out = new Set<string>();
   for (const m of stripCode(body).matchAll(TAG_RE)) out.add(m[2].toLowerCase());
   return [...out];
 }
-export const normTag = (t: string) =>
+const normTag = (t: string) =>
   t
     .trim()
     .replace(/^#+/, "")
@@ -110,7 +109,7 @@ export function allNotes(s: State, c: ClientContent): NoteView[] {
   return out.sort((a, b) => b.updated - a.updated);
 }
 
-export function legacyWeekNote(track: Track, w: Week, body: string, t: number): Note {
+function legacyWeekNote(track: Track, w: Week, body: string, t: number): Note {
   return { title: weekNoteTitle(track, w), body, tags: [], refs: [`${track}:${w.id}`], created: t, updated: t };
 }
 export const weekNoteTitle = (track: Track, w: Week) => `${track === "main" ? "Main" : "Java + DSA"} week ${w.n}: ${w.title}`;
@@ -175,69 +174,9 @@ export function wordCount(body: string): number {
   return t ? t.split(/\s+/).length : 0;
 }
 
-/** [[Title]] and [[Title|label]] links in a body. */
-export function wikiLinks(body: string): string[] {
-  const out = new Set<string>();
-  for (const m of stripCode(body).matchAll(/\[\[([^\]|\n]+)(?:\|[^\]\n]+)?\]\]/g)) out.add(m[1].trim().toLowerCase());
-  return [...out];
-}
-
 export function findByTitle(notes: NoteView[], title: string): NoteView | undefined {
   const t = title.trim().toLowerCase();
   return notes.find((n) => !n.deleted && displayTitle(n).toLowerCase() === t);
-}
-
-/** Notes that link to this one with [[its title]]. */
-export function backlinks(notes: NoteView[], target: NoteView): NoteView[] {
-  const t = displayTitle(target).toLowerCase();
-  return notes.filter((n) => n.id !== target.id && !n.deleted && wikiLinks(n.body).includes(t));
-}
-
-/** Headings, for the outline. */
-export function outline(body: string): { level: number; text: string; line: number }[] {
-  const out: { level: number; text: string; line: number }[] = [];
-  let fence = "";
-  body.split("\n").forEach((l, i) => {
-    const f = l.match(/^(`{3,}|~{3,})/);
-    if (f) {
-      if (!fence) fence = f[1];
-      else if (l.startsWith(fence)) fence = "";
-      return;
-    }
-    if (fence) return;
-    const m = l.match(/^(#{1,4})\s+(.+)/);
-    if (m) out.push({ level: m[1].length, text: m[2].replace(/[*_`]/g, ""), line: i });
-  });
-  return out;
-}
-
-export interface RefView {
-  ref: string;
-  track: Track;
-  weekId: string;
-  n: number;
-  label: string;
-  topic?: string;
-}
-export function refView(c: ClientContent, ref: string): RefView | null {
-  const [t, weekId, topic] = ref.split(":");
-  const track = t as Track;
-  const w = (c.weeks[track] ?? []).find((x) => x.id === weekId);
-  if (!w) return null;
-  const tp = topic !== undefined ? w.mustKnow[Number(topic)]?.t : undefined;
-  return { ref, track, weekId, n: w.n, label: `${track === "main" ? "Main" : "Java"} W${w.n}: ${w.title}`, topic: tp };
-}
-
-export function notesForWeek(notes: NoteView[], track: Track, weekId: string): NoteView[] {
-  const p = `${track}:${weekId}`;
-  return notes.filter((n) => !n.deleted && n.refs.some((r) => r === p || r.startsWith(p + ":")));
-}
-
-export function daysSince(day: string | undefined, today: string): number {
-  if (!day) return Infinity;
-  const a = new Date(day + "T00:00:00").getTime();
-  const b = new Date(today + "T00:00:00").getTime();
-  return Math.round((b - a) / 86_400_000);
 }
 
 /** A file-system-safe name for exports. */

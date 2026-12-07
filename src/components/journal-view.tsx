@@ -47,12 +47,12 @@ export function JournalPanel() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5" role="tablist">
             {tabs.map((t) => (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`chip !px-3 !py-2 !text-[13px] ${tab === t.id ? "!border-accent !text-accent" : ""}`}>
+              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`chip px-3 py-2 text-[13px] ${tab === t.id ? "border-accent text-accent" : ""}`}>
                 {t.id === "url" ? c.urlNoteTitle : t.label}
               </button>
             ))}
           </div>
-          <button className="chip !py-1.5" onClick={() => download(`${APP_SLUG}-journals-${dayKey()}.md`, notesMarkdown(getState(), c, dayKey()), "text/markdown")}>
+          <button className="chip py-1.5" onClick={() => download(`${APP_SLUG}-journals-${dayKey()}.md`, notesMarkdown(getState(), c, dayKey()), "text/markdown")}>
             Export journals (.md)
           </button>
         </div>

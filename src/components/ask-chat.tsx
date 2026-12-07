@@ -191,10 +191,10 @@ function BotMsg({ m, onPick, onLink, onApply, onCancel, onUndo }: { m: Extract<M
           <p className="mt-2 text-[13px] font-medium">{finishLine(a.proposal)}</p>
           {!status && (
             <div className="mt-3 flex gap-2">
-              <button className="btn btn-primary !py-1.5 text-[13px]" onClick={onApply}>
+              <button className="btn btn-primary py-1.5 text-[13px]" onClick={onApply}>
                 Apply
               </button>
-              <button className="btn !py-1.5 text-[13px]" onClick={onCancel}>
+              <button className="btn py-1.5 text-[13px]" onClick={onCancel}>
                 Cancel
               </button>
             </div>

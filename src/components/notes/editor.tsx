@@ -11,7 +11,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, syntaxTree, foldGutter, foldKeymap, codeFolding } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
-import { SNIPPETS } from "@/lib/notes/templates";
+import { SNIPPETS } from "@/lib/notes/snippets";
 import { FORMATS, FORMAT, isMac, keyLabel, type FormatId } from "@/lib/notes/shortcuts";
 import { livePreview } from "./live-preview";
 

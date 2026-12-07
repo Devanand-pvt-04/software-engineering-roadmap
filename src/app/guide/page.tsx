@@ -128,7 +128,7 @@ export default function Page() {
           <div className="mb-2 text-sm font-semibold">When stuck on a concept, ask in this order</div>
           <ol className="flex flex-wrap items-center gap-2 text-sm">
             {STUCK_ORDER.map((x, i) => (
-              <li key={x} className="chip !whitespace-normal">
+              <li key={x} className="chip whitespace-normal">
                 {i + 1}. {x}
               </li>
             ))}

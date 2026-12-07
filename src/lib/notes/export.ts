@@ -11,7 +11,8 @@ import { hydrate } from "./hydrate";
 import { EXPORT_PAGE_CSS, EXPORT_VARS, PROSE_CSS } from "./prose-css";
 import { loadMath, renderMarkdown } from "./render";
 import { sketchSvg, type Sketch } from "./sketch";
-import { displayTitle, refView, sketchKey, slugify, STATUS_LABEL, type Note, type NoteView } from "./model";
+import { noteLinks } from "./links";
+import { displayTitle, sketchKey, slugify, STATUS_LABEL, type Note, type NoteView } from "./model";
 
 export function download(name: string, body: BlobPart, type: string) {
   const a = document.createElement("a");
@@ -32,8 +33,8 @@ const date = (t: number) => new Date(t).toISOString().slice(0, 10);
 function frontMatter(n: NoteView, c: ClientContent): string {
   const lines = ["---", `title: ${yamlStr(displayTitle(n))}`];
   if (n.allTags.length) lines.push(`tags: [${n.allTags.map(yamlStr).join(", ")}]`);
-  const refs = n.refs.map((r) => refView(c, r)).filter(Boolean);
-  if (refs.length) lines.push(`roadmap: [${refs.map((r) => yamlStr(r!.label + (r!.topic ? ` / ${r!.topic}` : ""))).join(", ")}]`);
+  const links = noteLinks(c, n);
+  if (links.length) lines.push(`roadmap: [${links.map((l) => yamlStr(`${l.week} / ${l.label}`)).join(", ")}]`);
   if (n.status) lines.push(`status: ${STATUS_LABEL[n.status]}`);
   if (n.interview) lines.push(`interview: true`);
   if (n.revisedAt) lines.push(`revised: ${n.revisedAt}`);
@@ -78,7 +79,7 @@ export async function exportMarkdown(notes: NoteView[], s: State, c: ClientConte
 function metaLine(n: NoteView, c: ClientContent) {
   const bits = [
     n.allTags.length ? n.allTags.map((t) => `#${t}`).join(" ") : "",
-    ...n.refs.map((r) => refView(c, r)?.label ?? "").filter(Boolean),
+    ...noteLinks(c, n).map((l) => `${l.week}: ${l.label}`),
     n.status ? STATUS_LABEL[n.status] : "",
     `updated ${date(n.updated)}`,
   ].filter(Boolean);
@@ -144,7 +145,7 @@ async function renderNotesHtml(notes: NoteView[], s: State, c: ClientContent): P
     for (const n of notes) {
       const meta = [
         ...n.allTags.map((t) => `<span class="tag">#${esc(t)}</span>`),
-        ...n.refs.map((r) => refView(c, r)).filter(Boolean).map((r) => `<span>${esc(r!.label)}${r!.topic ? ` · ${esc(r!.topic)}` : ""}</span>`),
+        ...noteLinks(c, n).map((l) => `<span>${esc(l.week)} · ${esc(l.label)}</span>`),
         n.status ? `<span>${STATUS_LABEL[n.status]}</span>` : "",
         `<span>Updated ${date(n.updated)}</span>`,
       ].join("");

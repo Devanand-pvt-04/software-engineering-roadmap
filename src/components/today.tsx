@@ -97,17 +97,17 @@ function Today({ live }: { live: LivePlan }) {
               actions={
                 <>
                   {x.part && x.part.i < x.part.of && !x.steps && (
-                    <button className="btn !py-1 !text-[13px]" onClick={() => donePart(x, t)} title="Saves the hours you did; the rest stays on your next study day">
+                    <button className="btn py-1 text-[13px]" onClick={() => donePart(x, t)} title="Saves the hours you did; the rest stays on your next study day">
                       ✓ Done with this part
                     </button>
                   )}
                   {(todays[i + 1] ?? upcoming[0]) && (
-                    <button className="btn !py-1 !text-[13px]" onClick={() => swapSessions(x, todays[i + 1] ?? upcoming[0])} title="Do the next session instead, and this one in its place">
+                    <button className="btn py-1 text-[13px]" onClick={() => swapSessions(x, todays[i + 1] ?? upcoming[0])} title="Do the next session instead, and this one in its place">
                       ⇄ Swap with next
                     </button>
                   )}
                   {i === 0 && (
-                    <button className="btn !py-1 !text-[13px]" onClick={() => skipDay(plan, t)} title="Everything moves back to your next study day">
+                    <button className="btn py-1 text-[13px]" onClick={() => skipDay(plan, t)} title="Everything moves back to your next study day">
                       Not today
                     </button>
                   )}
@@ -233,7 +233,7 @@ function DueRow({ title, sub, href, cta }: { title: string; sub: string; href: s
         <div className="text-[15px] font-medium">{title}</div>
         <div className="text-sm text-muted">{sub}</div>
       </div>
-      <Link href={href} className="btn shrink-0 !py-1.5 !text-[13px]">
+      <Link href={href} className="btn shrink-0 py-1.5 text-[13px]">
         {cta}
       </Link>
     </div>
