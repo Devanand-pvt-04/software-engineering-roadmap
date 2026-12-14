@@ -290,10 +290,15 @@ export interface Planned extends Session {
   part?: { i: number; of: number; total: number };
   /** For a session with steps: the steps not done yet that this day covers. */
   todo?: number[];
+  /**
+   * For a part that starts or ends inside a step: the hours of each step in `todo` that fall on this
+   * day, so a step cut over two days shows only its share on each.
+   */
+  stepHours?: Record<number, number>;
 }
 
 /** Shortest part worth splitting a session into: less time than this on a day isn't used for a long session. */
-export const MIN_PART = 1;
+export const MIN_PART = 0.5;
 export interface Plan {
   sessions: Session[];
   /** Pending sessions with the day each is planned for, in order. */
@@ -337,15 +342,23 @@ interface FillOpts {
  * A session that doesn't fit whole in the time left on a day is split: the day takes a part of it and
  * the rest goes on the next study day. Without this, a day shorter than every next session (a 1.5 h
  * weekday when the next sessions are a 3 h lecture and a 3 h problem set) would stay empty.
+ *
+ * A day's hours (its rhythm or the hours set for that date, plus any catch-up, minus what's already
+ * done today) are a hard limit: nothing is planned past them. What doesn't fit moves to the next study
+ * day, so the finish date moves instead.
  */
 function fill(pending: Session[], fromDay: string, o: FillOpts): Planned[] {
-  const maxCap = Math.max(...o.rhythm);
+  // Shortest part worth splitting off; on a rhythm whose days are all shorter, a whole day.
+  const minPart = Math.min(MIN_PART, Math.max(0.25, ...o.rhythm));
   const left = [...pending];
   const out: Planned[] = [];
   const rest = new Map<string, number>(); // hours still to plan, per session
   for (const x of left) rest.set(x.key, Math.max(0.25, x.hours - (o.doneHours?.(x.key) ?? 0)));
   const first = new Map(rest);
-  /** Hours of a part that ends where a step ends, when that leaves too little of the day to use anyway. */
+  /**
+   * Hours of a part: it ends where a step ends when that wastes at most half an hour of the day,
+   * otherwise it uses the whole room and the step it stops in carries over to the next part.
+   */
   const cut = (k: string, r: number, room: number) => {
     const steps = o.stepsLeft?.(k);
     if (!steps?.length) return room;
@@ -358,7 +371,7 @@ function fill(pending: Session[], fromDay: string, o: FillOpts): Planned[] {
       if (t > room + 0.01) break;
       if (t > 0.01) best = t;
     }
-    return best >= MIN_PART - 0.01 && room - best < MIN_PART - 0.01 ? best : room;
+    return best >= minPart - 0.01 && room - best <= 0.5 + 0.01 ? best : room;
   };
   const unplannedWeek = new Map<number, number>(); // week -> non-review sessions not yet placed
   for (const x of left) if (x.track !== "review") unplannedWeek.set(x.n, (unplannedWeek.get(x.n) ?? 0) + 1);
@@ -385,43 +398,42 @@ function fill(pending: Session[], fromDay: string, o: FillOpts): Planned[] {
     const cap = Math.max(0, (set ?? o.rhythm[wd]) + extra - (guard === 0 ? o.usedFirst : 0));
     let used = 0;
     let placed = true;
+    const splitToday = new Set<string>(); // sessions already given a part of this day
     while (placed && used < cap - 0.01) {
       placed = false;
       const seen = new Set<SessionTrack>();
       let splitAt = -1; // first candidate that could take a part of the day instead
+      let reviewAt = -1; // a review is split only when nothing else can be
       for (let i = 0; i < left.length; i++) {
         const x = left[i];
         if (seen.has(x.track)) continue; // only the next session of each track is a candidate
         seen.add(x.track);
         if (x.track === "review" && (unplannedWeek.get(x.n) ?? 0) > 0) continue;
+        if (splitToday.has(x.key)) continue;
         const r = rest.get(x.key)!;
-        const h = Math.min(r, maxCap); // a session longer than any day goes on the longest days
-        // Estimates are rough: a day with nothing in it yet takes a session up to half again its hours.
-        if (used + h > cap + 0.01 && !(used === 0 && h <= cap * 1.5 + 0.01)) {
-          if (splitAt < 0 && x.track !== "review") splitAt = i;
+        if (used + r > cap + 0.01) {
+          if (x.track === "review") reviewAt = i;
+          else if (splitAt < 0) splitAt = i;
           continue;
         }
-        used += h;
+        used += r;
         out.push({ ...x, hours: r, date: key });
         finish(i);
         placed = true;
         break;
       }
       // Nothing fits whole: give what's left of the day to a part of the first session that's next.
-      const room = Math.floor((cap - used) * 4) / 4;
-      if (!placed && splitAt >= 0 && room >= MIN_PART - 0.01) {
-        const x = left[splitAt];
+      const room = Math.floor((cap - used + 0.01) * 4) / 4;
+      const at = splitAt >= 0 ? splitAt : reviewAt;
+      if (!placed && at >= 0 && room >= minPart - 0.01) {
+        const x = left[at];
         const r = rest.get(x.key)!;
-        if (r - room < 0.5 + 0.01) {
-          // So little would be left over that the whole session goes here.
-          out.push({ ...x, hours: r, date: key });
-          finish(splitAt);
-        } else {
-          const take = cut(x.key, r, room);
-          out.push({ ...x, hours: take, date: key, part: { i: 0, of: 0, total: x.hours } });
-          rest.set(x.key, r - take);
-        }
-        used = cap;
+        const take = cut(x.key, r, room);
+        out.push({ ...x, hours: take, date: key, part: { i: 0, of: 0, total: x.hours } });
+        rest.set(x.key, r - take);
+        splitToday.add(x.key);
+        used += take;
+        placed = true; // a part that ends at a step can leave room for a short session after it
       }
     }
   }
@@ -444,11 +456,18 @@ function fill(pending: Session[], fromDay: string, o: FillOpts): Planned[] {
         const to = at + p.hours;
         let cum = 0;
         p.todo = [];
+        const share: Record<number, number> = {};
+        let cutStep = false;
         for (const st of steps) {
           const a = cum;
           cum += st.h;
-          if (cum > at + 0.01 && a < to - 0.01) p.todo.push(st.i);
+          if (cum > at + 0.01 && a < to - 0.01) {
+            p.todo.push(st.i);
+            share[st.i] = Math.min(cum, to) - Math.max(a, at);
+            if (share[st.i] < st.h - 0.01) cutStep = true;
+          }
         }
+        if (cutStep) p.stepHours = share;
         at = to;
       }
     }
