@@ -58,13 +58,13 @@ export function AskChat() {
       {!open && (
         <button
           onClick={() => setOpen(true)}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] right-4 z-40 flex items-center gap-2 rounded-full bg-accent px-4 py-3 text-sm font-semibold text-white shadow-lg hover:brightness-110 lg:bottom-6 lg:right-6"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] right-3 z-40 flex items-center gap-2 rounded-full bg-accent p-3 text-sm font-semibold text-white shadow-lg hover:brightness-110 sm:right-4 sm:px-4 lg:bottom-6 lg:right-6"
           aria-label="Ask about the plan"
         >
           <svg viewBox="0 0 20 20" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M4 4h12a1 1 0 011 1v8a1 1 0 01-1 1H9l-4 3v-3H4a1 1 0 01-1-1V5a1 1 0 011-1z" />
           </svg>
-          Ask
+          <span className="hidden sm:inline">Ask</span>
         </button>
       )}
       {open && (

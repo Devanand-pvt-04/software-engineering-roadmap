@@ -13,14 +13,14 @@ import type { DayPlanView, LinkRef } from "@/lib/roadmap";
 
 export const hoursLabel = (h: number) => (h === 1 ? "1 h" : `${h} h`);
 
-/** "part 1 of 2 · 1.5 of 3 h" for a session split over days, else its hours. */
+/** "1.5 h · part 1 of 2 (3 h in all)" for a session split over days, else its hours. */
 export function partHours(x: Session | Planned): string {
   const p = "part" in x ? x.part : undefined;
-  return p ? `part ${p.i} of ${p.of} · ${x.hours} of ${hoursLabel(p.total)}` : hoursLabel(x.hours);
+  return p ? `${hoursLabel(x.hours)} · part ${p.i} of ${p.of} (${hoursLabel(p.total)} in all)` : hoursLabel(x.hours);
 }
 
 /** One session: its track and week, what to do, the box to tick, and optional actions underneath. */
-export function SessionItem({ x, actions, detail = true }: { x: Session; actions?: React.ReactNode; detail?: boolean }) {
+export function SessionItem({ x, actions, detail = true, open = true }: { x: Session; actions?: React.ReactNode; detail?: boolean; open?: boolean }) {
   const c = useContent();
   const text = sessionText(c, x);
   const item = x.track === "review" || !x.from ? undefined : getWeek(c, x.track, x.n)?.checklist.find((d) => d.day === x.from);
@@ -47,7 +47,7 @@ export function SessionItem({ x, actions, detail = true }: { x: Session; actions
         </CheckRow>
       )}
       {x.track !== "review" && !x.steps && <ItemNotes itemRef={x.key} className="ml-8" />}
-      {detail && (item?.plan ?? x.plan) && <DayPlanBox plan={(item?.plan ?? x.plan)!} session={x.steps ? x : undefined} />}
+      {detail && (item?.plan ?? x.plan) && <DayPlanBox plan={(item?.plan ?? x.plan)!} session={x.steps ? x : undefined} open={open} />}
       {detail && item && <Specifics specs={item.specs} />}
       {detail && x.track === "review" && <ReviewChecks n={x.n} />}
       {actions && <div className="ml-8 mt-1 flex flex-wrap gap-2">{actions}</div>}
@@ -115,11 +115,12 @@ function ReviewChecks({ n }: { n: number }) {
  * The exact study list for a session: the concepts it covers, then each step with its links. Open by
  * default. With `session`, each step has its own box, so a session can be done a step at a time.
  */
-export function DayPlanBox({ plan, session }: { plan: DayPlanView; session?: Session | Planned }) {
+export function DayPlanBox({ plan, session, open = true }: { plan: DayPlanView; session?: Session | Planned; open?: boolean }) {
   const s = useStore();
   const todo = session && "todo" in session && session.part ? session.todo : undefined;
+  const share = session && "stepHours" in session ? session.stepHours : undefined;
   return (
-    <details open className="group mb-2 min-w-0 sm:ml-8 rounded-lg bg-panel-2 px-3 py-2 text-[13px] leading-relaxed">
+    <details open={open} className="group mb-2 min-w-0 sm:ml-8 rounded-lg bg-panel-2 px-3 py-2 text-[13px] leading-relaxed">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
         <span>Exactly what to do</span>
         <span className="inline-block transition-transform group-open:rotate-90" aria-hidden>
@@ -147,7 +148,12 @@ export function DayPlanBox({ plan, session }: { plan: DayPlanView; session?: Ses
                   <span className="mr-1 font-medium">{i + 1}.</span>
                   {st.t}
                 </span>
-                {h !== undefined && <span className="ml-1.5 whitespace-nowrap text-xs text-muted no-underline">· {hoursLabel(h)}{later ? " · next time" : ""}</span>}
+                {h !== undefined && (
+                  <span className="ml-1.5 whitespace-nowrap text-xs text-muted no-underline">
+                    · {!later && !on && share?.[i] !== undefined && share[i] < h - 0.01 ? `${+share[i].toFixed(2)} of ${hoursLabel(h)} this time` : hoursLabel(h)}
+                    {later ? " · another day" : ""}
+                  </span>
+                )}
                 <StepLinks st={st} />
                 <ItemNotes itemRef={stepKey(session.key, i)} className="mt-0.5" />
               </div>

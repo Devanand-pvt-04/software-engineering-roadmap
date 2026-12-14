@@ -3,6 +3,7 @@
 import { useContent } from "@/lib/content";
 import { setEntry, useSettings, useStore } from "@/lib/store";
 import { setRhythm } from "@/lib/plan-actions";
+import { usePlan } from "@/lib/use-plan";
 import { baselinePlan, MISS_KEY, missPolicyOf, RHYTHM_PRESETS, rhythmOf, rhythmTotal, WEEKDAYS, type MissMode, type MissPolicy } from "@/lib/sessions";
 import { fmt, parseDate } from "@/lib/schedule";
 import { SectionTitle } from "./ui";
@@ -21,7 +22,9 @@ export function RhythmEditor({ bare = false }: { bare?: boolean }) {
     if (next.some((x) => x > 0)) setRhythm(next);
   };
   const toggle = (i: number) => set(i, r[i] > 0 ? 0 : i >= 5 ? 4 : 1.5);
+  const live = usePlan();
   const base = baselinePlan(c, s, cfg.start);
+  const liveEnd = live?.plan.finish ?? null;
   const end = base.length ? base[base.length - 1].date : null;
   const weeks = end ? Math.ceil((parseDate(end).getTime() - parseDate(cfg.start).getTime() + 86_400_000) / (7 * 86_400_000)) : 0;
   const body = (
@@ -65,7 +68,13 @@ export function RhythmEditor({ bare = false }: { bare?: boolean }) {
         {end && (
           <>
             {" "}
-            · the plan takes <b>{weeks} weeks</b> and ends on <b>{fmt(parseDate(end))}</b> if nothing slips.
+            · the plan takes <b>{weeks} weeks</b> from your start date and ends on <b>{fmt(parseDate(end))}</b> if nothing slips.
+          </>
+        )}
+        {end && liveEnd && liveEnd !== end && (
+          <>
+            {" "}
+            With what you&apos;ve done and missed so far, your finish date is <b>{fmt(parseDate(liveEnd))}</b>.
           </>
         )}
       </p>

@@ -7,7 +7,7 @@ import { useStore } from "@/lib/store";
 import { usePlan, type LivePlan } from "@/lib/use-plan";
 import { currentWeek, planLength, dayHoursKey, RHYTHM_KEY, MISS_KEY, missPolicyOf, MIN_WEEK_SESSIONS, rhythmOf, rhythmTotal, weekdayIndex, type Planned } from "@/lib/sessions";
 import { doToday, donePart, resetDay, skipDay, swapSessions, undoPart, undoSteps } from "@/lib/plan-actions";
-import { addDays, dayKey, fmt, parseDate } from "@/lib/schedule";
+import { addDays, dayKey, fmt, fmtShort, parseDate } from "@/lib/schedule";
 import { dueCards } from "@/lib/quiz";
 import { contestNudge, fmtContest } from "@/lib/contest";
 import { Bar, SectionTitle } from "./ui";
@@ -45,7 +45,9 @@ function Today({ live }: { live: LivePlan }) {
   const nextDays = [...new Set(upcoming.map((p) => p.date))].slice(0, 3);
   const overridden = s.entries[dayHoursKey(t)]?.v !== undefined && s.entries[dayHoursKey(t)]?.v !== null;
   const rhythm = rhythmOf(s);
-  const plannedHoursToday = rhythm[weekdayIndex(now)];
+  const setToday = s.entries[dayHoursKey(t)]?.v;
+  const baseToday = typeof setToday === "number" ? setToday : rhythm[weekdayIndex(now)];
+  const catchUpToday = plan.catchUp.get(t) ?? 0;
   const n = currentWeek(plan);
   const len = planLength(c);
   const ps = problemStats(s, now, c.problems);
@@ -87,13 +89,28 @@ function Today({ live }: { live: LivePlan }) {
 
       {!before && !finished && (
         <section className="card p-5">
-          <SectionTitle hint={overridden ? <button className="underline hover:text-fg" onClick={() => resetDay(t)}>Undo changes to today</button> : `${hoursLabel(plannedHoursToday)} in your rhythm`}>
+          <SectionTitle
+            hint={
+              <span>
+                {catchUpToday ? `${hoursLabel(baseToday + catchUpToday)} today: ${hoursLabel(baseToday)} + ${hoursLabel(catchUpToday)} catch-up` : `${hoursLabel(baseToday)} ${overridden ? "set for today" : "in your rhythm"}`}
+                {overridden && (
+                  <>
+                    {" · "}
+                    <button className="underline hover:text-fg" onClick={() => resetDay(t)}>
+                      Undo
+                    </button>
+                  </>
+                )}
+              </span>
+            }
+          >
             Today
           </SectionTitle>
           {todays.map((x, i) => (
             <SessionItem
               key={x.key}
               x={x}
+              open={i === 0}
               actions={
                 <>
                   {x.part && x.part.i < x.part.of && !x.steps && (
@@ -270,6 +287,9 @@ function Momentum({ live }: { live: LivePlan }) {
   const slip = finish && baseline ? Math.round((parseDate(finish).getTime() - parseDate(baseline).getTime()) / (7 * 86_400_000)) : 0;
   const minHit = week.sessions >= MIN_WEEK_SESSIONS;
   const started = live.start <= dayKey(live.today);
+  // Behind in hours, the same number the catch-up uses, and the last day that takes catch-up time.
+  const behind = Math.round(plan.missed * 2) / 2;
+  const caughtUp = [...plan.catchUp.keys()].at(-1);
   return (
     <section className="card grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x [&>*:nth-child(-n+2)]:border-b [&>*:nth-child(-n+2)]:border-line sm:[&>*:nth-child(-n+2)]:border-b-0">
       <Stat label="This week" value={`${week.hours} / ${target} h`} sub={minHit ? "Minimum week hit ✓" : `${MIN_WEEK_SESSIONS - week.sessions} more session${MIN_WEEK_SESSIONS - week.sessions > 1 ? "s" : ""} keeps the streak`}>
@@ -278,9 +298,9 @@ function Momentum({ live }: { live: LivePlan }) {
       <Stat label="Streak" value={`${streak.current} wk`} sub={streak.best > streak.current ? `Best: ${streak.best} weeks` : streak.current ? "Your best yet" : "2 sessions this week starts one"} />
       <Stat
         label="Pace"
-        value={!started ? "Not started" : pace.diff >= 0 ? (pace.diff === 0 ? "On track" : `${pace.diff} ahead`) : `${-pace.diff} behind`}
-        sub={`${pace.done} of ${pace.total} sessions`}
-        tone={pace.diff >= 0 ? "ok" : "warn"}
+        value={!started ? "Not started" : behind ? `${behind} h behind` : pace.diff > 0 ? `${pace.diff} session${pace.diff > 1 ? "s" : ""} ahead` : "On track"}
+        sub={behind && caughtUp ? `Caught up by ${fmtShort(parseDate(caughtUp))}` : behind ? "Your finish date moves instead" : `${pace.done} of ${pace.total} sessions`}
+        tone={behind ? "warn" : "ok"}
       />
       <Stat
         label="Finish"

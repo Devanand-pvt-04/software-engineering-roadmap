@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useStore } from "@/lib/store";
+import { setEntry, useStore } from "@/lib/store";
 import type { LivePlan } from "@/lib/use-plan";
 import {
   dayHoursKey,
@@ -13,7 +13,7 @@ import {
   type Session,
 } from "@/lib/sessions";
 import { addDays, dayKey, parseDate } from "@/lib/schedule";
-import { partHours } from "./session-row";
+import { hoursLabel, partHours } from "./session-row";
 
 /** `some`: only part of the session was done that day (some steps, or a part). */
 type Item = { x: Session | Planned; done: boolean; some?: boolean };
@@ -91,6 +91,13 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
     const v = s.entries[dayHoursKey(d)]?.v;
     return typeof v === "number" ? v : (d < t ? rhythmAt(d) : rhythm)[weekdayIndex(parseDate(d))];
   };
+  const isSet = (d: string) => typeof s.entries[dayHoursKey(d)]?.v === "number";
+  /** Hours a day can take: its own or the rhythm's, plus catch-up. */
+  const budget = (d: string) => studyHours(d) + (plan.catchUp.get(d) ?? 0);
+  const hoursIn = (d: string, done: boolean) =>
+    (byDay.get(d) ?? []).filter((i) => i.done === done).reduce((a, i) => a + i.x.hours, 0);
+  const num = (h: number) => +h.toFixed(2);
+  const setHours = (d: string, h: number | null) => setEntry(dayHoursKey(d), h);
   const missed = (d: string) =>
     d < t && d >= live.start && studyHours(d) > 0 && !byDay.get(d)?.length;
 
@@ -176,7 +183,15 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
                 >
                   {parseDate(d).getDate()}
                 </span>
-                {allDone && <span className="text-ok">✓</span>}
+                <span className="flex items-center gap-1">
+                  {(d < t ? hoursIn(d, true) : hoursIn(d, false)) > 0 && (
+                    <span className="text-[10px] font-normal text-muted sm:text-[11px]">
+                      {num(d < t ? hoursIn(d, true) : hoursIn(d, false))}
+                      <span className="hidden sm:inline">{d >= t && budget(d) > 0 ? ` of ${num(budget(d))}` : ""}</span>h
+                    </span>
+                  )}
+                  {allDone && <span className="text-ok">✓</span>}
+                </span>
               </span>
               {/* Phones: one dot per session. Wider screens: a short line per session. */}
               <span className="flex flex-wrap gap-0.5 sm:hidden">
@@ -278,7 +293,91 @@ export function ScheduleCalendar({ live }: { live: LivePlan }) {
                   : "Nothing planned."}
           </p>
         )}
+        <DayEditor
+          key={sel}
+          past={sel < t}
+          missed={missed(sel)}
+          rhythmHours={(sel < t ? rhythmAt(sel) : rhythm)[weekdayIndex(parseDate(sel))]}
+          hours={studyHours(sel)}
+          catchUp={plan.catchUp.get(sel) ?? 0}
+          overridden={isSet(sel)}
+          doneHours={hoursIn(sel, true)}
+          onSet={(h) => setHours(sel, h)}
+        />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Change one day: its hours or a day off for today and coming days, or excuse a past study day so it
+ * doesn't count as missed. Writes the same per-date hours as "Not today" and the Ask chat.
+ */
+function DayEditor({
+  past,
+  missed,
+  rhythmHours,
+  hours,
+  catchUp,
+  overridden,
+  doneHours,
+  onSet,
+}: {
+  past: boolean;
+  missed: boolean;
+  rhythmHours: number;
+  hours: number;
+  catchUp: number;
+  overridden: boolean;
+  doneHours: number;
+  onSet: (h: number | null) => void;
+}) {
+  const undo = overridden && (
+    <button className="text-xs text-muted underline hover:text-fg" onClick={() => onSet(null)}>
+      Back to {hoursLabel(rhythmHours)} from your rhythm
+    </button>
+  );
+  if (past)
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2 text-xs text-muted">
+        {missed ? (
+          <>
+            <button className="btn py-1 text-[13px]" onClick={() => onSet(doneHours)}>
+              Excuse this day
+            </button>
+            <span>Sick, travelling or busy: it stops counting as missed and isn&apos;t added to catch-up.</span>
+          </>
+        ) : overridden ? (
+          <>
+            <span>{doneHours > 0 ? `Set to ${hoursLabel(hours)} for this day.` : "Excused."}</span>
+            {undo}
+          </>
+        ) : null}
+      </div>
+    );
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-2 text-sm">
+      <label className="flex items-center gap-2">
+        <span className="text-muted">Hours this day</span>
+        <input
+          type="number"
+          min={0}
+          max={16}
+          step={0.5}
+          inputMode="decimal"
+          className="input w-20 px-2 py-1 tabular-nums"
+          value={hours}
+          onChange={(e) => onSet(Math.max(doneHours, Math.min(16, Math.round((Number(e.target.value) || 0) * 2) / 2)))}
+          aria-label="Hours this day"
+        />
+      </label>
+      {catchUp > 0 && <span className="text-xs text-muted">+ {hoursLabel(catchUp)} catch-up</span>}
+      {hours > doneHours && (
+        <button className="btn py-1 text-[13px]" onClick={() => onSet(doneHours)}>
+          Day off
+        </button>
+      )}
+      {undo}
     </div>
   );
 }
