@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useContent, getWeek } from "@/lib/content";
 import { keys } from "@/lib/roadmap";
-import { sessionText, stepKey, type Planned, type Session } from "@/lib/sessions";
-import { setSession, setStep } from "@/lib/plan-actions";
+import { sessionText, stepKey, stepPartDays, stepPartKey, type Planned, type Session } from "@/lib/sessions";
+import { dayKey } from "@/lib/schedule";
+import { doneStepPart, setSession, setStep } from "@/lib/plan-actions";
 import { useStore } from "@/lib/store";
 import { CheckBox, CheckRow, LinkChips, TrackTag } from "./ui";
 import { Specifics } from "./week-view";
@@ -119,6 +120,9 @@ export function DayPlanBox({ plan, session, open = true }: { plan: DayPlanView; 
   const s = useStore();
   const todo = session && "todo" in session && session.part ? session.todo : undefined;
   const share = session && "stepHours" in session ? session.stepHours : undefined;
+  // A step cut over days can have today's share saved on its own, without finishing the step.
+  const date = session && "date" in session ? session.date : undefined;
+  const isToday = date !== undefined && date === dayKey(new Date());
   return (
     <details open={open} className="group mb-2 min-w-0 sm:ml-8 rounded-lg bg-panel-2 px-3 py-2 text-[13px] leading-relaxed">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
@@ -140,6 +144,8 @@ export function DayPlanBox({ plan, session, open = true }: { plan: DayPlanView; 
           const on = own || !!s.entries[stepKey(session.key, i)]?.v;
           const later = !on && todo && !todo.includes(i);
           const h = session.steps?.[i];
+          const partDone = h === undefined ? 0 : Math.min(h, Object.values(stepPartDays(s.entries[stepPartKey(session.key, i)]?.v)).reduce((a, x) => a + x, 0));
+          const cut = !later && !on && h !== undefined && share?.[i] !== undefined && share[i] < h - partDone - 0.01 ? share[i] : undefined;
           return (
             <li key={i} className="flex gap-2.5">
               <CheckBox checked={on} onChange={(v) => setStep(session, i, v)} label={`Step ${i + 1}: ${st.t}`} color={session.track === "review" ? "ok" : session.track} />
@@ -150,8 +156,21 @@ export function DayPlanBox({ plan, session, open = true }: { plan: DayPlanView; 
                 </span>
                 {h !== undefined && (
                   <span className="ml-1.5 whitespace-nowrap text-xs text-muted no-underline">
-                    · {!later && !on && share?.[i] !== undefined && share[i] < h - 0.01 ? `${+share[i].toFixed(2)} of ${hoursLabel(h)} this time` : hoursLabel(h)}
+                    · {cut !== undefined ? `${+cut.toFixed(2)} of ${hoursLabel(h)} this time` : hoursLabel(h)}
+                    {!on && partDone > 0 ? ` · ${hoursLabel(+partDone.toFixed(2))} done` : ""}
                     {later ? " · another day" : ""}
+                  </span>
+                )}
+                {cut !== undefined && isToday && (
+                  <span className="mt-1 block text-xs text-muted">
+                    <button
+                      className="rounded-md border border-line px-2 py-0.5 font-medium text-fg hover:bg-panel"
+                      onClick={() => doneStepPart(session, i, date!, cut)}
+                      title="Saves these hours; the rest of this step stays on your next study day"
+                    >
+                      ✓ Did today&apos;s {hoursLabel(+cut.toFixed(2))}
+                    </button>{" "}
+                    Tick the box only when the whole step is finished.
                   </span>
                 )}
                 <StepLinks st={st} />

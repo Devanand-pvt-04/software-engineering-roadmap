@@ -39,6 +39,17 @@ export interface Session {
 
 /** Progress key of one step of a session: `ss:M1:0` -> `sp:M1:0.2`, `cl:M4:Mon` -> `sp:M4:Mon.2`. */
 export const stepKey = (k: string, i: number) => `${k.replace(/^[a-z]{2}:/, "sp:")}.${i}`;
+/**
+ * Hours done on a step that isn't finished yet, per day (`sq:M1:0.2` -> { "2026-12-21": 0.5 }). A long step
+ * (a 2 h lecture) can be cut over several days; this keeps what was done of it on each day.
+ */
+export const stepPartKey = (k: string, i: number) => stepKey(k, i).replace(/^sp:/, "sq:");
+/** Hours a step has been partly done, per day, from its stored value. */
+export function stepPartDays(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (v && typeof v === "object") for (const [d, h] of Object.entries(v)) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && typeof h === "number" && h > 0) out[d] = h;
+  return out;
+}
 
 /** Time a step names for itself, like "(about 2 hours" or "about 30 minutes". */
 function namedHours(t: string): number | undefined {
@@ -235,6 +246,8 @@ export interface Credit {
   byDay: Map<string, number>;
   /** Steps ticked. */
   steps: Set<number>;
+  /** Hours done on steps that aren't ticked yet (a long step done over several days). */
+  stepPart: Map<number, number>;
   done: boolean;
   doneOn?: string;
 }
@@ -251,14 +264,27 @@ export function creditOf(s: State, x: Session): Credit | undefined {
   };
   let hours = 0;
   const steps = new Set<number>();
+  const stepPart = new Map<number, number>();
   let lastStep = "";
   x.steps?.forEach((h, i) => {
+    // Hours done of this step on earlier days, before it was finished (or so far, if it isn't).
+    let p = 0;
+    for (const [d, ph] of Object.entries(stepPartDays(s.entries[stepPartKey(x.key, i)]?.v))) {
+      const take = Math.min(ph, h - p);
+      if (take <= 0) break;
+      add(d, take);
+      p += take;
+    }
+    hours += p;
     const e = s.entries[stepKey(x.key, i)];
-    if (!e?.v) return;
+    if (!e?.v) {
+      if (p > 0.001) stepPart.set(i, p);
+      return;
+    }
     const d = entryDay(e);
     steps.add(i);
-    add(d, h);
-    hours += h;
+    add(d, h - p);
+    hours += h - p;
     if (d > lastStep) lastStep = d;
   });
   const v = s.entries[partKey(x.key)]?.v as Partial<PartDone> | null | undefined;
@@ -271,10 +297,10 @@ export function creditOf(s: State, x: Session): Credit | undefined {
   if (e?.v || (x.steps && steps.size === x.steps.length)) {
     const d = e?.v ? entryDay(e) : lastStep;
     add(d, x.hours - Math.min(x.hours, hours));
-    return { hours: x.hours, byDay, steps, done: true, doneOn: d };
+    return { hours: x.hours, byDay, steps, stepPart, done: true, doneOn: d };
   }
   if (hours <= 0) return undefined;
-  return { hours: Math.min(hours, x.hours), byDay, steps, done: false };
+  return { hours: Math.min(hours, x.hours), byDay, steps, stepPart, done: false };
 }
 const order = (s: State, x: Session) => {
   const v = s.entries[orderKey(x.key)]?.v;
@@ -320,6 +346,8 @@ export interface Plan {
   /** Hours behind the plan since the start, and the extra time given to each coming day to catch up. */
   missed: number;
   catchUp: Map<string, number>;
+  /** Hours done today, on any session (whole sessions, steps, parts). */
+  usedToday: number;
 }
 
 interface FillOpts {
@@ -330,8 +358,8 @@ interface FillOpts {
   usedFirst: number;
   /** Hours already done on a session, so only the rest is planned. */
   doneHours?: (k: string) => number;
-  /** Steps of a session not done yet, in order, with their hours. */
-  stepsLeft?: (k: string) => { i: number; h: number }[];
+  /** Steps of a session not done yet, in order, with the hours left on each (`part` when some is done). */
+  stepsLeft?: (k: string) => { i: number; h: number; part?: boolean }[];
   /** Extra catch-up hours to hand out, and the rule for which days take them. */
   catchUp?: { hours: number; policy: MissPolicy; given: Map<string, number> };
 }
@@ -464,7 +492,7 @@ function fill(pending: Session[], fromDay: string, o: FillOpts): Planned[] {
           if (cum > at + 0.01 && a < to - 0.01) {
             p.todo.push(st.i);
             share[st.i] = Math.min(cum, to) - Math.max(a, at);
-            if (share[st.i] < st.h - 0.01) cutStep = true;
+            if (share[st.i] < st.h - 0.01 || st.part) cutStep = true;
           }
         }
         if (cutStep) p.stepHours = share;
@@ -526,8 +554,13 @@ export function buildPlan(c: ClientContent, s: State, start: string, today: Date
   const catchUp = new Map<string, number>();
   const stepsLeft = (k: string) => {
     const x = sessions.find((y) => y.key === k);
-    const done = credit.get(k)?.steps;
-    return (x?.steps ?? []).map((h, i) => ({ i, h })).filter((st) => !done?.has(st.i));
+    const cr = credit.get(k);
+    return (x?.steps ?? [])
+      .map((h, i) => {
+        const p = cr?.stepPart.get(i) ?? 0;
+        return p > 0 ? { i, h: Math.max(0.25, h - p), part: true } : { i, h };
+      })
+      .filter((st) => !cr?.steps.has(st.i));
   };
   const planned = fill(pending, from, {
     rhythm,
@@ -543,7 +576,7 @@ export function buildPlan(c: ClientContent, s: State, start: string, today: Date
     byDate.set(p.date, [...(byDate.get(p.date) ?? []), p]);
     if (!plannedOn.has(p.key)) plannedOn.set(p.key, p.date);
   }
-  return { sessions, planned, byDate, plannedOn, partDone, credit, baseline, doneKeys, doneOn, from, finish: planned.length ? planned[planned.length - 1].date : null, missed, catchUp };
+  return { sessions, planned, byDate, plannedOn, partDone, credit, baseline, doneKeys, doneOn, from, finish: planned.length ? planned[planned.length - 1].date : null, missed, catchUp, usedToday };
 }
 
 /**
