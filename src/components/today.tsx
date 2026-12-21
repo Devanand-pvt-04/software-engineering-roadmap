@@ -48,6 +48,10 @@ function Today({ live }: { live: LivePlan }) {
   const setToday = s.entries[dayHoursKey(t)]?.v;
   const baseToday = typeof setToday === "number" ? setToday : rhythm[weekdayIndex(now)];
   const catchUpToday = plan.catchUp.get(t) ?? 0;
+  // Hours done today on anything (steps and parts too), and today's hours in all.
+  const usedToday = before ? 0 : Math.round(plan.usedToday * 100) / 100;
+  const dayHours = baseToday + catchUpToday;
+  const leftToday = todays.reduce((a, x) => a + x.hours, 0);
   const n = currentWeek(plan);
   const len = planLength(c);
   const ps = problemStats(s, now, c.problems);
@@ -61,8 +65,8 @@ function Today({ live }: { live: LivePlan }) {
     : finished
       ? `You finished all ${len} weeks`
       : todays.length
-        ? `Week ${n} of ${len} · ${todays.reduce((a, x) => a + x.hours, 0)} h today`
-        : doneToday.length
+        ? `Week ${n} of ${len} · ${hoursLabel(leftToday)} ${usedToday > 0 ? "left " : ""}today`
+        : doneToday.length || usedToday > 0
           ? `Week ${n} of ${len} · done for today`
           : `Week ${n} of ${len} · free day`;
 
@@ -92,7 +96,8 @@ function Today({ live }: { live: LivePlan }) {
           <SectionTitle
             hint={
               <span>
-                {catchUpToday ? `${hoursLabel(baseToday + catchUpToday)} today: ${hoursLabel(baseToday)} + ${hoursLabel(catchUpToday)} catch-up` : `${hoursLabel(baseToday)} ${overridden ? "set for today" : "in your rhythm"}`}
+                {catchUpToday ? `${hoursLabel(dayHours)} today: ${hoursLabel(baseToday)} + ${hoursLabel(catchUpToday)} catch-up` : `${hoursLabel(baseToday)} ${overridden ? "set for today" : "in your rhythm"}`}
+                {usedToday > 0 && ` · ${hoursLabel(usedToday)} done`}
                 {overridden && (
                   <>
                     {" · "}
@@ -171,9 +176,14 @@ function Today({ live }: { live: LivePlan }) {
             </p>
           )}
           {todays.length === 0 && next && (
-            <div className={doneToday.length || todays.length ? "mt-3 border-t border-line pt-3" : "mt-1"}>
+            <div className={doneToday.length || partsToday.length ? "mt-3 border-t border-line pt-3" : "mt-1"}>
               <p className="text-[15px]">
-                {doneToday.length || partsToday.length ? "Done for today. Nice work." : "Nothing planned today."} Next up {dayName(next.date, t).toLowerCase() === "tomorrow" ? "tomorrow" : `on ${dayName(next.date, t)}`}: <b>{next.label}</b> ({partHours(next)}).
+                {usedToday > dayHours + 0.01
+                  ? `Done for today: you did ${hoursLabel(usedToday)}, more than today's ${hoursLabel(dayHours)}, so what's left moved to your next study day. Nice work.`
+                  : doneToday.length || partsToday.length
+                    ? "Done for today. Nice work."
+                    : "Nothing planned today."}{" "}
+                Next up {dayName(next.date, t).toLowerCase() === "tomorrow" ? "tomorrow" : `on ${dayName(next.date, t)}`}: <b>{next.label}</b> ({partHours(next)}).
               </p>
               <button className="btn btn-primary mt-3" onClick={() => doToday(plan, next, now)}>
                 Do it today instead

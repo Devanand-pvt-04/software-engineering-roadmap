@@ -4,7 +4,7 @@
 //
 //   npm run check:schedule
 import { clientContent } from "@/server/content";
-import { allSessions, buildPlan, dayHoursKey, MISS_KEY, partKey, RHYTHM_KEY, RHYTHM_PRESETS, rhythmOf, stepKey, weekdayIndex, type Planned } from "@/lib/sessions";
+import { allSessions, buildPlan, dayHoursKey, MISS_KEY, partKey, stepPartKey, RHYTHM_KEY, RHYTHM_PRESETS, rhythmOf, stepKey, weekdayIndex, type Planned } from "@/lib/sessions";
 import { addDays, dayKey, parseDate } from "@/lib/schedule";
 import type { State } from "@/lib/merge";
 
@@ -44,6 +44,8 @@ for (let run = 0; run < RUNS; run++) {
   for (let i = nDone; i < nDone + 6 && i < sessions.length; i++) {
     const x = sessions[i];
     if (x.steps) x.steps.forEach((_, j) => rnd() < 0.3 && put(stepKey(x.key, j), rnd() < 0.3 ? t : dayKey(addDays(today, -1 - Math.floor(rnd() * 5)))));
+    // Part of a long step done (today or earlier), with or without the step ticked later.
+    if (x.steps) x.steps.forEach((h, j) => h >= 0.5 && rnd() < 0.2 && put(stepPartKey(x.key, j), { [rnd() < 0.5 ? t : dayKey(addDays(today, -1))]: Math.floor(rnd() * (h / 0.25 - 1) + 1) * 0.25 }));
     else if (rnd() < 0.3) put(partKey(x.key), { h: Math.min(x.hours - 0.25, 1), d: dayKey(addDays(today, -1)), last: 1 });
   }
   for (let i = 0; i < 3; i++) if (rnd() < 0.3) put(dayHoursKey(dayKey(addDays(today, Math.floor(rnd() * 20) - 5))), pick([0, 0.5, 1, 2, 4]));
@@ -51,6 +53,7 @@ for (let run = 0; run < RUNS; run++) {
   const plan = buildPlan(c, s, start, today);
   const rhythm = rhythmOf(s);
   const doneToday = [...plan.credit.values()].reduce((a, cr) => a + (cr.byDay.get(t) ?? 0), 0);
+  if (Math.abs(doneToday - plan.usedToday) > 0.01 && plan.from === t) fail(`run ${run}: done today ${doneToday} h but the plan counts ${plan.usedToday} h`);
   for (const [d, list] of plan.byDate) {
     const set = entries[dayHoursKey(d)]?.v;
     const base = typeof set === "number" ? set : rhythm[weekdayIndex(parseDate(d))];

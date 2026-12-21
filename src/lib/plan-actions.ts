@@ -3,7 +3,7 @@
 // so it syncs like any tick and can be undone by writing the old value back.
 import { getState, setEntries, setEntry } from "./store";
 import { entryDay } from "./day";
-import { dayHoursKey, orderKey, partKey, rhythmChange, rhythmOf, stepKey, weekdayIndex, type PartDone, type Plan, type Planned, type Rhythm, type Session } from "./sessions";
+import { dayHoursKey, orderKey, partKey, rhythmChange, rhythmOf, stepKey, stepPartDays, stepPartKey, weekdayIndex, type PartDone, type Plan, type Planned, type Rhythm, type Session } from "./sessions";
 import { dayKey, parseDate } from "./schedule";
 
 const orderOf = (x: Session) => {
@@ -28,15 +28,21 @@ export function swapSessions(a: Session, b: Session) {
 
 /** Not today: today gets no more sessions, and everything moves back to the next study day. */
 export function skipDay(plan: Plan, date: string) {
-  const doneHours = plan.sessions.filter((x) => plan.doneOn.get(x.key) === date).reduce((a, x) => a + x.hours, 0);
-  setEntry(dayHoursKey(date), doneHours);
+  setEntry(dayHoursKey(date), doneOnDay(plan, date));
+}
+
+/** Hours done on a date: whole sessions, ticked steps, parts and part-done steps. */
+export function doneOnDay(plan: Plan, date: string): number {
+  let h = 0;
+  for (const cr of plan.credit.values()) h += cr.byDay.get(date) ?? 0;
+  return Math.round(h * 100) / 100;
 }
 
 /** Pull a session into today: it moves to the front of the queue and today gets room for it. */
 export function doToday(plan: Plan, x: Planned, today: Date) {
   const t = dayKey(today);
   const planned = (plan.byDate.get(t) ?? []).reduce((a, p) => a + p.hours, 0);
-  const doneHours = plan.sessions.filter((s) => plan.doneOn.get(s.key) === t).reduce((a, s) => a + s.hours, 0);
+  const doneHours = doneOnDay(plan, t);
   const min = Math.min(...plan.planned.map(orderOf));
   setEntry(orderKey(x.key), min - 1);
   setEntry(dayHoursKey(t), doneHours + planned + x.hours);
@@ -98,15 +104,31 @@ export function setStep(x: Session, i: number, on: boolean) {
 /** Tick or untick a whole session. Unticking also clears its steps, so it's fully back on the plan. */
 export function setSession(x: Session, on: boolean) {
   if (on) return setEntry(x.key, true);
-  setEntries([{ key: x.key, v: null }, ...(x.steps ?? []).map((_, j) => ({ key: stepKey(x.key, j), v: null }))]);
+  setEntries([{ key: x.key, v: null }, ...(x.steps ?? []).flatMap((_, j) => [{ key: stepKey(x.key, j), v: null }, { key: stepPartKey(x.key, j), v: null }])]);
 }
 
-/** Take back the steps of a session ticked on a date. */
+/**
+ * Did part of a long step on a date (today's share of a 2 h lecture cut over several days): saves those
+ * hours, and only the rest of the step is planned from the next study day. Ticking the step finishes it.
+ */
+export function doneStepPart(x: Session, i: number, date: string, hours: number) {
+  const days = stepPartDays(getState().entries[stepPartKey(x.key, i)]?.v);
+  days[date] = (days[date] ?? 0) + hours;
+  setEntry(stepPartKey(x.key, i), days);
+}
+
+/** Take back the steps of a session ticked on a date, and the parts of steps done that day. */
 export function undoSteps(x: Session, date: string) {
   const s = getState();
-  const list = (x.steps ?? [])
-    .map((_, j) => stepKey(x.key, j))
-    .filter((k) => s.entries[k]?.v && entryDay(s.entries[k]!) === date)
-    .map((k) => ({ key: k, v: null }));
+  const list: { key: string; v: unknown }[] = [];
+  (x.steps ?? []).forEach((_, j) => {
+    const k = stepKey(x.key, j);
+    if (s.entries[k]?.v && entryDay(s.entries[k]!) === date) list.push({ key: k, v: null });
+    const days = stepPartDays(s.entries[stepPartKey(x.key, j)]?.v);
+    if (days[date] !== undefined) {
+      delete days[date];
+      list.push({ key: stepPartKey(x.key, j), v: Object.keys(days).length ? days : null });
+    }
+  });
   if (list.length) setEntries(list);
 }
