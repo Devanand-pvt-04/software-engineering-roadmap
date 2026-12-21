@@ -1,5 +1,5 @@
 import { keys, requiredKeys, type Problem, type Track, type Week } from "./roadmap";
-import { entryDay } from "@/lib/day";
+import { studyDayCounts } from "@/lib/day";
 import type { State } from "./merge";
 import { dayKey, addDays } from "./schedule";
 
@@ -78,14 +78,9 @@ export function problemStats(s: State, now: Date | null, problems: (Problem & { 
   return { solved, helped, stuck, attempted: solved + helped, total: list.length, due };
 }
 
-/** Days (local) on which anything was ticked; derived from entry timestamps. */
+/** Days (local) on which any progress was made; the same days the study-day grid lights up. */
 export function activeDays(s: State): Set<string> {
-  const out = new Set<string>();
-  for (const [k, e] of Object.entries(s.entries)) {
-    if (k.startsWith("cfg:")) continue;
-    if (e.v) out.add(entryDay(e));
-  }
-  return out;
+  return new Set(studyDayCounts(s).keys());
 }
 
 export function streak(s: State, now: Date | null): number {

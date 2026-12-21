@@ -81,9 +81,7 @@ export function clearAll(also?: State, keep: (key: string) => boolean = () => fa
   replaceState({ version: 1, entries });
 }
 
-/** What "Reset progress" leaves alone: notes, flashcard schedules, journals and study-rhythm settings. */
-const KEPT_ON_RESET = /^(nb|nt|sk|fc|log|url|rh):|^cfg:(rhythm|miss)$/;
-export const keptOnReset = (key: string) => KEPT_ON_RESET.test(key);
+export { keptOnReset } from "./day";
 
 function subscribe(l: () => void) {
   load();
