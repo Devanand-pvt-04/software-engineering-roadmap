@@ -1,6 +1,6 @@
 "use client";
 
-import { entryDay } from "@/lib/day";
+import { studyDayCounts } from "@/lib/day";
 import { addDays, dayKey, mondayOf, parseDate } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import { SectionTitle } from "./ui";
@@ -8,15 +8,10 @@ import { SectionTitle } from "./ui";
 const WEEKS = 26;
 const ROWS = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
 
-/** GitHub-style grid of the last six months: how many things were ticked or written each day. */
+/** GitHub-style grid of the last six months: how much progress was ticked each day. */
 export function Heatmap({ now }: { now: Date }) {
   const s = useStore();
-  const counts = new Map<string, number>();
-  for (const [k, e] of Object.entries(s.entries)) {
-    if (k.startsWith("cfg:") || !e.v) continue;
-    const d = entryDay(e);
-    counts.set(d, (counts.get(d) ?? 0) + 1);
-  }
+  const counts = studyDayCounts(s);
   const today = dayKey(now);
   const first = addDays(parseDate(mondayOf(now)), -(WEEKS - 1) * 7);
   const cols: { key: string; n: number; future: boolean }[][] = [];
